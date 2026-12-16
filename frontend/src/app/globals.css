@@ -1,4 +1,11 @@
 @import "tailwindcss";
+.selection-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 24px;
+  align-items: center;
+}
 :root {
   --bg: #f6f7f9;
   --surface: #fff;

@@ -40,3 +40,7 @@ class BudgetInput(BaseModel):
 class DeleteCategory(BaseModel):
     action: Literal["reassign", "delete", "unknown"]
     target_id: int | None = None
+
+
+class BulkDelete(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=1000)

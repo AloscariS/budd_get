@@ -14,6 +14,7 @@ export type Movement = {
   date: string;
 };
 export type Account = {
+  example_year?: number | null;
   username: string;
   theme: "light" | "dark" | "system";
   csrf: string;

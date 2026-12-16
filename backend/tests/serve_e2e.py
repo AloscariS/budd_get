@@ -25,7 +25,9 @@ def main():
         with SessionLocal.begin() as db:
             db.add(
                 User(
-                    username="browser-test", password_hash=passwords.hash("synthetic-test-password")
+                    username="browser-test",
+                    password_hash=passwords.hash("synthetic-test-password"),
+                    initialized=True,
                 )
             )
         try:

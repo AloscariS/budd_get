@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import LoginAttempt, LoginSession, User
 from app.auth.service import DUMMY_HASH, current_user, digest, passwords
+from app.budgeting.defaults import initialize_account
 from app.core.config import settings
 from app.core.database import get_db
 
@@ -54,6 +55,7 @@ def login(
         db.commit()  # Persist failed attempts even though the request fails.
         raise HTTPException(401, "Nome utente o password errati")
     attempt.count = 0
+    example_year = initialize_account(db, user.id)
     token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     db.execute(delete(LoginSession).where(LoginSession.expires_at <= now))
     db.add(
@@ -72,7 +74,12 @@ def login(
         samesite="lax",
         max_age=604800,
     )
-    return {"username": user.username, "theme": user.theme, "csrf": csrf}
+    return {
+        "username": user.username,
+        "theme": user.theme,
+        "csrf": csrf,
+        "example_year": example_year,
+    }
 
 
 @router.get("/me")

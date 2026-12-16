@@ -100,6 +100,25 @@ test("account, categories, movements, optional budgets and persistent theme", as
     await page.evaluate(() => document.body.scrollWidth),
   ).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("button", { name: "Movimenti", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Seleziona tutti nel periodo" }),
+  ).not.toBeVisible();
+  await page.getByRole("button", { name: "Seleziona movimenti" }).click();
+  await page
+    .getByRole("button", { name: "Seleziona tutti nel periodo" })
+    .click();
+  await expect(
+    page.getByRole("checkbox", { name: "Seleziona Affitto del mese" }),
+  ).toBeChecked();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Elimina selezionati (1)" }).click();
+  await expect(
+    page.getByRole("button", { name: "Affitto del mese", exact: true }),
+  ).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Seleziona movimenti" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Esci", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Accedi al tuo account" }),
