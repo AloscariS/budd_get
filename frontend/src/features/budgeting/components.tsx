@@ -1,11 +1,24 @@
 import type { ReactNode } from "react";
-import { ChartNoAxesCombined } from "lucide-react";
+import { categoryName } from "./categoryNames";
+import {
+  ChartNoAxesCombined,
+  Plus,
+  Pencil,
+  Trash2,
+  Shapes,
+} from "lucide-react";
 import { money, type Category } from "../../lib/api";
 
 export function Brand() {
   return (
     <span className="brand">
-      <img className="brand-icon" src="/logo.svg" alt="" width={37} height={37} />
+      <img
+        className="brand-icon"
+        src="/logo.svg"
+        alt=""
+        width={37}
+        height={37}
+      />
       <span className="brand-name">budd_get</span>
     </span>
   );
@@ -67,28 +80,52 @@ export function CategoryRow({
   category,
   edit,
   remove,
+  add,
 }: {
   category: Category;
   edit: (c: Category) => void;
   remove: (c: Category) => void;
+  add?: () => void;
 }) {
+  const { emoji, name } = categoryName(category.name);
   return (
     <div className="category-row">
-      <span className="category-marker" />
-      <strong>{category.name}</strong>
+      <span className="category-emoji" aria-hidden="true">
+        {emoji || <Shapes size={18} />}
+      </span>
+      <strong>{name}</strong>
       {category.system ? (
         <small>Di sistema</small>
       ) : (
         <>
-          <button className="text-button" onClick={() => edit(category)}>
-            Modifica
-          </button>
-          <button
-            className="text-button muted"
-            onClick={() => remove(category)}
-          >
-            Elimina
-          </button>
+          <div className="category-actions">
+            {add && (
+              <button
+                className="icon-button"
+                onClick={add}
+                aria-label={`Aggiungi sottocategoria a ${name}`}
+                title="Aggiungi sottocategoria"
+              >
+                <Plus size={17} />
+              </button>
+            )}
+            <button
+              className="icon-button"
+              onClick={() => edit(category)}
+              aria-label={`Modifica ${name}`}
+              title="Modifica"
+            >
+              <Pencil size={16} />
+            </button>
+            <button
+              className="icon-button danger-action"
+              aria-label={`Elimina categoria ${name}`}
+              title="Elimina categoria"
+              onClick={() => remove(category)}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
         </>
       )}
     </div>

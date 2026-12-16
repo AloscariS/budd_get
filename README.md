@@ -23,6 +23,11 @@ In **Movimenti → Seleziona movimenti** puoi selezionare singole righe oppure
 **Seleziona tutti nel periodo**, quindi confermare l’eliminazione multipla.
 Cambiare periodo o sezione azzera la selezione; massimo 1.000 movimenti per operazione.
 
+In **Categorie** puoi cercare nomi, scegliere un’emoji facoltativa accanto al nome
+e usare **+** sulla riga di una categoria per creare una sottocategoria.
+Le sottocategorie non possono avere altri livelli. Le emoji sono modificabili
+e rimovibili anche sulle categorie esistenti.
+
 ![Panoramica di budd_get con dati sintetici di prova](docs/preview.png)
 
 La navigazione si riduce alle icone su desktop e si chiude su mobile usando il

@@ -1,9 +1,15 @@
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import CategoryFields from "./CategoryFields";
 import { X } from "lucide-react";
 import { today, type Category, type Movement } from "../../lib/api";
 export type Editor =
   | { type: "movement"; value?: Movement }
-  | { type: "category"; value?: Category }
+  | {
+      type: "category";
+      value?: Category;
+      parent?: Category;
+      kind?: Category["kind"];
+    }
   | { type: "budget" }
   | {
       type: "delete";
@@ -93,7 +99,9 @@ export default function EntryEditor({
             : editor.type === "category"
               ? editor.value
                 ? "Modifica categoria"
-                : "Nuova categoria"
+                : editor.parent
+                  ? "Nuova sottocategoria"
+                  : "Nuova categoria"
               : editor.type === "budget"
                 ? "Imposta un budget"
                 : `Elimina ${editor.value.name}`}
@@ -156,62 +164,12 @@ export default function EntryEditor({
             </>
           )}
           {editor.type === "category" && (
-            <>
-              <label>
-                Nome
-                <input
-                  autoFocus
-                  name="name"
-                  defaultValue={editor.value?.name}
-                  maxLength={80}
-                  required
-                />
-              </label>
-              <div className="form-grid">
-                <label>
-                  Tipo
-                  <select
-                    name="kind"
-                    defaultValue={editor.value?.kind || "expense"}
-                  >
-                    <option value="expense">Uscita</option>
-                    <option value="income">Entrata</option>
-                  </select>
-                </label>
-                <label>
-                  Ordine
-                  <input
-                    name="position"
-                    type="number"
-                    min="0"
-                    defaultValue={editor.value?.position || 0}
-                    required
-                  />
-                </label>
-              </div>
-              <label>
-                Categoria principale
-                <select
-                  name="parent"
-                  defaultValue={editor.value?.parent_id || ""}
-                >
-                  <option value="">Nessuna: categoria principale</option>
-                  {cats
-                    .filter(
-                      (c) =>
-                        !c.parent_id && !c.system && c.id !== editor.value?.id,
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.kind === "income" ? "Entrate" : "Uscite"} · {c.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <small>
-                Genitore e sottocategoria devono avere lo stesso tipo.
-              </small>
-            </>
+            <CategoryFields
+              value={editor.value}
+              parent={editor.parent}
+              kind={editor.kind}
+              cats={cats}
+            />
           )}
           {editor.type === "budget" && (
             <>

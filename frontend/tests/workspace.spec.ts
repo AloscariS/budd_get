@@ -23,15 +23,45 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page.getByRole("button", { name: "Espandi navigazione" }).click();
   await page.getByRole("button", { name: "Nuova categoria" }).click();
   await page.getByLabel("Nome", { exact: true }).fill("Casa");
+  await page.getByRole("button", { name: "Scegli emoji" }).click();
+  await page.getByRole("button", { name: "Emoji Casa", exact: true }).click();
   await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
-  await page.getByRole("button", { name: "Nuova categoria" }).click();
-  await page.getByLabel("Nome", { exact: true }).fill("Affitto");
   await page
-    .getByLabel("Categoria principale")
-    .selectOption({ label: "Uscite · Casa" });
+    .getByRole("button", { name: "Modifica Casa", exact: true })
+    .click();
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Casa");
+  await expect(
+    page.getByRole("button", { name: "Scegli emoji" }),
+  ).toContainText("🏠");
+  await page.getByRole("button", { name: "Scegli emoji" }).click();
+  await page.getByRole("button", { name: "Rimuovi emoji" }).click();
   await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page
+    .getByRole("button", {
+      name: "Aggiungi sottocategoria a Casa",
+      exact: true,
+    })
+    .click();
+  await expect(page.getByLabel("Categoria principale")).not.toHaveValue("");
+  await expect(page.getByLabel("Tipo", { exact: true })).toHaveValue("expense");
+  await page.getByLabel("Nome", { exact: true }).fill("Affitto");
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Aggiungi sottocategoria a Affitto" }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("searchbox", { name: "Cerca categorie" })
+    .fill("Affitto");
+  await expect(page.getByText("Affitto", { exact: true })).toBeVisible();
+  await expect(page.getByText("Casa", { exact: true })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Cerca categorie" }).fill("");
+  await page.screenshot({
+    path: "../docs/categories-preview.png",
+    fullPage: true,
+  });
   await page.getByRole("button", { name: "Movimenti", exact: true }).click();
   await page.getByRole("button", { name: "Nuovo movimento" }).click();
   await page.getByLabel("Descrizione").fill("Affitto del mese");

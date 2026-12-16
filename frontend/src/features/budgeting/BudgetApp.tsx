@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Categories from "./Categories";
 import EntryEditor, { type Editor } from "./EntryEditor";
-import { Brand, Empty, SectionTitle, Stat, CategoryRow } from "./components";
+import { Brand, Empty, SectionTitle, Stat } from "./components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownLeft,
@@ -150,7 +151,9 @@ export default function BudgetApp() {
           `/categories${editor.value ? `/${editor.value.id}` : ""}`,
           editor.value ? "PUT" : "POST",
           {
-            name: data.get("name"),
+            name: [data.get("emoji"), String(data.get("name")).trim()]
+              .filter(Boolean)
+              .join(" "),
             kind: data.get("kind"),
             parent_id: data.get("parent") ? Number(data.get("parent")) : null,
             position: Number(data.get("position")),
@@ -751,73 +754,14 @@ export default function BudgetApp() {
             </section>
           )}
           {section === "Categorie" && (
-            <div className="category-columns">
-              {(["income", "expense"] as const).map((kind) => (
-                <section key={kind} className="card">
-                  <SectionTitle
-                    title={kind === "income" ? "Entrate" : "Uscite"}
-                  />
-                  <div className="category-list">
-                    {cats
-                      .filter((c) => c.kind === kind && !c.parent_id)
-                      .map((c) => (
-                        <div key={c.id}>
-                          <CategoryRow
-                            category={c}
-                            edit={(c) => {
-                              setError("");
-                              setEditor({ type: "category", value: c });
-                            }}
-                            remove={async (c) => {
-                              setError("");
-                              try {
-                                const counts = await api<{
-                                  transactions: number;
-                                  budgets: number;
-                                  children: number;
-                                }>(`/categories/${c.id}/deletion`);
-                                setEditor({ type: "delete", value: c, counts });
-                              } catch (e) {
-                                setError((e as Error).message);
-                              }
-                            }}
-                          />
-                          {cats
-                            .filter((s) => s.parent_id === c.id)
-                            .map((s) => (
-                              <div className="subcategory" key={s.id}>
-                                <CategoryRow
-                                  category={s}
-                                  edit={(c) =>
-                                    setEditor({ type: "category", value: c })
-                                  }
-                                  remove={async (c) => {
-                                    const counts = await api<{
-                                      transactions: number;
-                                      budgets: number;
-                                      children: number;
-                                    }>(`/categories/${c.id}/deletion`);
-                                    setEditor({
-                                      type: "delete",
-                                      value: c,
-                                      counts,
-                                    });
-                                  }}
-                                />
-                              </div>
-                            ))}
-                        </div>
-                      ))}
-                    {!cats.some((c) => c.kind === kind) && (
-                      <Empty
-                        title="Nessuna categoria"
-                        text="Crea la prima categoria per iniziare."
-                      />
-                    )}
-                  </div>
-                </section>
-              ))}
-            </div>
+            <Categories
+              cats={cats}
+              edit={(next) => {
+                setError("");
+                setEditor(next);
+              }}
+              error={setError}
+            />
           )}
           {section === "Impostazioni" && (
             <section className="card settings">
