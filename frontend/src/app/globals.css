@@ -110,13 +110,11 @@ p {
   padding: 0;
 }
 .brand-icon {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 37px;
   height: 37px;
-  background: #347c69;
-  color: #fff;
-  border-radius: 12px;
+  object-fit: contain;
+  flex-shrink: 0;
   margin-right: 10px;
 }
 nav {

@@ -1,13 +1,11 @@
 import type { ReactNode } from "react";
-import { Wallet, ChartNoAxesCombined } from "lucide-react";
+import { ChartNoAxesCombined } from "lucide-react";
 import { money, type Category } from "../../lib/api";
 
 export function Brand() {
   return (
     <span className="brand">
-      <span className="brand-icon">
-        <Wallet size={22} />
-      </span>
+      <img className="brand-icon" src="/logo.svg" alt="" width={37} height={37} />
       <span className="brand-name">budd_get</span>
     </span>
   );
