@@ -4,15 +4,23 @@ test("account, categories, movements, optional budgets and persistent theme", as
   page,
 }) => {
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "budd_get" })).toBeVisible();
+  await page.screenshot({ path: "../docs/login-preview.png", fullPage: true });
   await page.getByLabel("Nome utente").fill("browser-test");
   await page
     .getByLabel("Password", { exact: true })
     .fill("synthetic-test-password");
   await page.getByRole("button", { name: "Accedi al tuo account" }).click();
+  await expect(page.getByRole("heading", { name: "Panoramica" })).toBeVisible();
+  await page.getByRole("button", { name: "Riduci navigazione" }).click();
   await expect(
-    page.getByRole("heading", { name: "Uno sguardo d’insieme" }),
-  ).toBeVisible();
+    page.getByRole("button", { name: "Espandi navigazione" }),
+  ).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: "Categorie", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Categorie", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Espandi navigazione" }).click();
   await page.getByRole("button", { name: "Nuova categoria" }).click();
   await page.getByLabel("Nome", { exact: true }).fill("Casa");
   await page.getByRole("button", { name: "Salva", exact: true }).click();
@@ -37,9 +45,7 @@ test("account, categories, movements, optional budgets and persistent theme", as
     page.getByRole("button", { name: "Affitto del mese", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Budget", exact: true }).click();
-  await expect(
-    page.getByText("I tuoi obiettivi sono facoltativi"),
-  ).toBeVisible();
+  await expect(page.getByText("Nessun budget impostato")).toBeVisible();
   await page.getByRole("button", { name: "Imposta budget" }).click();
   await page
     .getByLabel("Categoria", { exact: true })
@@ -51,14 +57,28 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page.getByRole("button", { name: "Impostazioni", exact: true }).click();
   await page.getByLabel("Tema", { exact: true }).selectOption("dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Panoramica", exact: true }).click();
+  await page.screenshot({
+    path: "../docs/dark-preview.png",
+    fullPage: true,
+    animations: "disabled",
+  });
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByRole("button", { name: "Impostazioni", exact: true }).click();
   await page.getByLabel("Tema", { exact: true }).selectOption("light");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Panoramica", exact: true }).click();
-  await page.screenshot({ path: "../docs/preview.png", fullPage: true });
+  await page.screenshot({
+    path: "../docs/preview.png",
+    fullPage: true,
+    animations: "disabled",
+  });
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Riduci navigazione" }).click();
+  await expect(page.getByRole("navigation")).not.toBeVisible();
+  await page.getByRole("button", { name: "Espandi navigazione" }).click();
+  await expect(page.getByRole("navigation")).toBeVisible();
   // Check visible layout bounds; clipped table content may have a larger scrollWidth.
   expect(
     await page.evaluate(() => document.body.getBoundingClientRect().width),

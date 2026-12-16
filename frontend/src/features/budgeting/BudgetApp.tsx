@@ -7,7 +7,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  ChartNoAxesCombined,
+  PanelLeftClose,
+  PanelLeftOpen,
   CircleHelp,
   LayoutDashboard,
   List,
@@ -64,6 +65,7 @@ export default function BudgetApp() {
     queryKey: ["account"],
     queryFn: () => api<Account>("/auth/me"),
   });
+  const [collapsed, setCollapsed] = useState(false);
   const [section, setSection] = useState("Panoramica");
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
@@ -168,28 +170,13 @@ export default function BudgetApp() {
     });
   }
 
-  if (account.isPending)
-    return <div className="loading">Prepariamo il tuo spazio…</div>;
+  if (account.isPending) return <div className="loading">Caricamento…</div>;
   if (!user)
     return (
       <main className="login">
-        <div className="login-copy">
+        <h1 className="login-brand">
           <Brand />
-          <span className="eyebrow">UNO SPAZIO PER LE TUE FINANZE</span>
-          <h1>
-            Più chiarezza.
-            <br />
-            Più tranquillità.
-          </h1>
-          <p>
-            Entrate, spese e obiettivi.
-            <br />
-            Tutto parte da una buona abitudine.
-          </p>
-          <div className="login-decoration">
-            <ChartNoAxesCombined size={100} strokeWidth={1} />
-          </div>
-        </div>
+        </h1>
         <form
           className="login-form card"
           onSubmit={(e) => {
@@ -212,9 +199,7 @@ export default function BudgetApp() {
             });
           }}
         >
-          <span className="eyebrow">BENVENUTO SU BUDD_GET</span>
-          <h2>Il tuo punto di partenza</h2>
-          <p>Accedi al tuo spazio personale.</p>
+          <h2>Accedi</h2>
           <label>
             Nome utente
             <input name="username" autoComplete="username" required />
@@ -338,21 +323,41 @@ export default function BudgetApp() {
       </table>
       {!movements.data?.length && (
         <Empty
-          title="Ogni abitudine inizia da un movimento"
-          text="Registra la prima entrata o spesa. La tua panoramica prenderà forma qui."
+          title="Nessun movimento nel periodo"
+          text="Aggiungi un movimento oppure modifica il periodo selezionato."
         />
       )}
     </div>
   );
   return (
-    <div className="shell">
+    <div className={`shell ${collapsed ? "nav-collapsed" : ""}`}>
       <aside className="sidebar">
-        <Brand />
-        <div className="workspace-label">IL TUO SPAZIO</div>
-        <nav>
+        <div className="sidebar-header">
+          <Brand />
+          <button
+            className="icon-button nav-toggle"
+            aria-label={
+              collapsed ? "Espandi navigazione" : "Riduci navigazione"
+            }
+            aria-expanded={!collapsed}
+            aria-controls="main-navigation"
+            title={collapsed ? "Espandi navigazione" : "Riduci navigazione"}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={20} />
+            ) : (
+              <PanelLeftClose size={20} />
+            )}
+          </button>
+        </div>
+        <nav id="main-navigation" aria-label="Navigazione principale">
           {sections.map(({ name, icon: Icon }) => (
             <button
               key={name}
+              aria-label={name}
+              title={name}
+              aria-current={section === name ? "page" : undefined}
               className={section === name ? "active" : ""}
               onClick={() => {
                 setSection(name);
@@ -360,24 +365,15 @@ export default function BudgetApp() {
               }}
             >
               <Icon size={19} />
-              {name}
-              {section === name && <span className="nav-dot" />}
+              <span className="nav-label">{name}</span>
             </button>
           ))}
         </nav>
-        <div className="sidebar-note">
-          <span className="eyebrow">UN PASSO ALLA VOLTA</span>
-          <p>Le piccole abitudini fanno spazio ai grandi progetti.</p>
-          <span>Il tuo budget, al tuo ritmo.</span>
-        </div>
         <div className="profile">
           <span className="avatar">
             {user.username.slice(0, 2).toUpperCase()}
           </span>
-          <div>
-            <strong>{user.username}</strong>
-            <small>Spazio personale</small>
-          </div>
+          <strong className="profile-name">{user.username}</strong>
           <button
             aria-label="Esci"
             className="icon-button"
@@ -393,34 +389,9 @@ export default function BudgetApp() {
         </div>
       </aside>
       <main className="main">
-        <header className="topbar">
-          <span>
-            Il tuo spazio <span className="slash">/</span>{" "}
-            <strong>Budgeting</strong>
-          </span>
-          <span className="private-pill">
-            <span /> Personale
-          </span>
-        </header>
         <div className="content">
           <div className="page-heading">
-            <div>
-              <span className="eyebrow">LE TUE FINANZE, CON CHIAREZZA</span>
-              <h1>
-                {section === "Panoramica" ? "Uno sguardo d’insieme" : section}
-              </h1>
-              <p>
-                {section === "Panoramica"
-                  ? "Tieni il presente sotto controllo. Fai spazio ai tuoi progetti."
-                  : section === "Budget"
-                    ? "Dai una direzione alle tue spese, una categoria alla volta."
-                    : section === "Categorie"
-                      ? "Organizza le tue finanze nel modo che ha senso per te."
-                      : section === "Impostazioni"
-                        ? "Il tuo spazio, come piace a te."
-                        : "Tutte le tue entrate e uscite, in un unico posto."}
-              </p>
-            </div>
+            <h1>{section}</h1>
             {section !== "Impostazioni" && (
               <button
                 className="primary"
@@ -502,18 +473,18 @@ export default function BudgetApp() {
             <>
               <div className="stats">
                 <Stat
-                  title="Entrate"
+                  title="ENTRATE"
                   value={data?.income || 0}
                   icon={<ArrowDownLeft size={22} />}
                   positive
                 />
                 <Stat
-                  title="Uscite"
+                  title="USCITE"
                   value={data?.expense || 0}
                   icon={<ArrowUpRight size={22} />}
                 />
                 <Stat
-                  title="Saldo del periodo"
+                  title="SALDO NETTO"
                   value={data?.balance || 0}
                   icon={<Wallet size={22} />}
                   featured
@@ -521,10 +492,7 @@ export default function BudgetApp() {
               </div>
               <div className="charts">
                 <section className="card">
-                  <SectionTitle
-                    title="Dove vanno le tue spese"
-                    subtitle="Distribuzione per categoria"
-                  />
+                  <SectionTitle title="Uscite per categoria" />
                   {expenseCategories.length ? (
                     <div className="donut-layout">
                       <div className="donut">
@@ -547,7 +515,15 @@ export default function BudgetApp() {
                                 />
                               ))}
                             </Pie>
-                            <Tooltip formatter={(v) => money(Number(v))} />
+                            <Tooltip
+                              formatter={(v) => money(Number(v))}
+                              contentStyle={{
+                                background: "var(--surface)",
+                                color: "var(--text)",
+                                border: "1px solid var(--border)",
+                                borderRadius: 8,
+                              }}
+                            />
                           </PieChart>
                         </ResponsiveContainer>
                         <div className="donut-center">
@@ -571,16 +547,13 @@ export default function BudgetApp() {
                     </div>
                   ) : (
                     <Empty
-                      title="Il quadro si compone con te"
-                      text="Le categorie delle tue spese compariranno qui."
+                      title="Nessuna uscita nel periodo"
+                      text="Aggiungi una spesa per visualizzare la distribuzione."
                     />
                   )}
                 </section>
                 <section className="card">
-                  <SectionTitle
-                    title="Il ritmo delle tue finanze"
-                    subtitle="Entrate e uscite, mese dopo mese"
-                  />
+                  <SectionTitle title="Andamento mensile" />
                   {data?.months.length ? (
                     <div className="trend">
                       <ResponsiveContainer width="100%" height={235}>
@@ -640,7 +613,7 @@ export default function BudgetApp() {
                     </div>
                   ) : (
                     <Empty
-                      title="Trova il tuo ritmo"
+                      title="Nessun dato nel periodo"
                       text="Aggiungi movimenti per vedere l’andamento mensile."
                     />
                   )}
@@ -656,7 +629,6 @@ export default function BudgetApp() {
                     ? "Ultimi movimenti"
                     : "I tuoi movimenti"
                 }
-                subtitle="Una traccia delle tue scelte quotidiane"
                 action={
                   section === "Panoramica" && (
                     <button
@@ -772,7 +744,7 @@ export default function BudgetApp() {
                 </div>
               ) : (
                 <Empty
-                  title="I tuoi obiettivi sono facoltativi"
+                  title="Nessun budget impostato"
                   text="Imposta un budget mensile su una categoria o sottocategoria per confrontare previsto e speso."
                 />
               )}
@@ -784,7 +756,6 @@ export default function BudgetApp() {
                 <section key={kind} className="card">
                   <SectionTitle
                     title={kind === "income" ? "Entrate" : "Uscite"}
-                    subtitle="Categorie e sottocategorie"
                   />
                   <div className="category-list">
                     {cats
@@ -839,7 +810,7 @@ export default function BudgetApp() {
                       ))}
                     {!cats.some((c) => c.kind === kind) && (
                       <Empty
-                        title="Fai spazio alle tue categorie"
+                        title="Nessuna categoria"
                         text="Crea la prima categoria per iniziare."
                       />
                     )}
@@ -850,10 +821,7 @@ export default function BudgetApp() {
           )}
           {section === "Impostazioni" && (
             <section className="card settings">
-              <SectionTitle
-                title="Aspetto"
-                subtitle="Scegli come vivere il tuo spazio."
-              />
+              <SectionTitle title="Aspetto" />
               <label>
                 Tema
                 <select
@@ -892,9 +860,6 @@ export default function BudgetApp() {
               </button>
             </section>
           )}
-          <footer>
-            budd_get <span>Un po’ più di chiarezza, ogni giorno.</span>
-          </footer>
         </div>
       </main>
       {editor && (
