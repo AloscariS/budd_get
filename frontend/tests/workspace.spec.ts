@@ -59,10 +59,17 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page.getByRole("button", { name: "Panoramica", exact: true }).click();
   await page.screenshot({ path: "../docs/preview.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
+  // Check visible layout bounds; clipped table content may have a larger scrollWidth.
+  expect(
+    await page.evaluate(() => document.body.getBoundingClientRect().width),
+  ).toBe(390);
   await expect(
     page.getByRole("button", { name: "Nuovo movimento" }),
   ).toBeVisible();
-  await page.screenshot({ path: "../docs/mobile-preview.png", fullPage: true });
+  await page.screenshot({
+    path: "../docs/mobile-preview.png",
+    fullPage: false,
+  });
   const overflow = await page.evaluate(() =>
     [...document.querySelectorAll("body *")]
       .filter((e) => {
@@ -90,7 +97,7 @@ test("account, categories, movements, optional budgets and persistent theme", as
   );
   expect(overflow).toEqual([]);
   expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
+    await page.evaluate(() => document.body.scrollWidth),
   ).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Esci", exact: true }).click();

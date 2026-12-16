@@ -26,7 +26,6 @@
 * {
   box-sizing: border-box;
 }
-html, body { overflow-x: clip; }
 body {
   margin: 0;
   background: var(--bg);
@@ -851,8 +850,8 @@ select {
     display: none;
   }
   nav {
-    display: flex;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     margin-top: 18px;
     gap: 4px;
   }
