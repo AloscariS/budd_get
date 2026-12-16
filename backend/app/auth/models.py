@@ -12,6 +12,7 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(80), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     theme: Mapped[str] = mapped_column(String(10), default="system")
+    initialized: Mapped[bool] = mapped_column(default=False)
 
 
 class LoginSession(Base):

@@ -15,6 +15,14 @@ esplicito. I confronti sono sempre per mese intero, anche usando filtri parziali
 
 Investimenti, AI, Telegram e importazione Excel sono sviluppi futuri.
 
+Al primo accesso di un nuovo account trovi categorie iniziali con emoji e dieci
+movimenti `[Esempio]` tra gennaio e marzo dell’anno corrente. La panoramica apre
+automaticamente questo trimestre. Gli esempi sono modificabili ed eliminabili e
+non ricompaiono ai login successivi. Gli account esistenti restano invariati.
+In **Movimenti → Seleziona movimenti** puoi selezionare singole righe oppure
+**Seleziona tutti nel periodo**, quindi confermare l’eliminazione multipla.
+Cambiare periodo o sezione azzera la selezione; massimo 1.000 movimenti per operazione.
+
 ![Panoramica di budd_get con dati sintetici di prova](docs/preview.png)
 
 ## Avvio consigliato: Docker, passo per passo

@@ -65,8 +65,14 @@ export default function BudgetApp() {
     queryFn: () => api<Account>("/auth/me"),
   });
   const [section, setSection] = useState("Panoramica");
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
   const [month, setMonth] = useState(today().slice(0, 7));
   const [range, setRange] = useState(monthRange(month));
+  useEffect(() => {
+    setSelected([]);
+    setSelecting(false);
+  }, [section, range.start, range.end]);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -196,6 +202,13 @@ export default function BudgetApp() {
                 Object.fromEntries(data),
               );
               cache.setQueryData(["account"], result);
+              if (result.example_year) {
+                setMonth(`${result.example_year}-01`);
+                setRange({
+                  start: `${result.example_year}-01-01`,
+                  end: `${result.example_year}-03-31`,
+                });
+              }
             });
           }}
         >
@@ -247,6 +260,7 @@ export default function BudgetApp() {
       <table>
         <thead>
           <tr>
+            {section === "Movimenti" && selecting && <th>Seleziona</th>}
             <th>Descrizione</th>
             <th>Categoria</th>
             <th>Data</th>
@@ -265,6 +279,23 @@ export default function BudgetApp() {
               cats.find((c) => c.id === t.category_id)?.kind === "income";
             return (
               <tr key={t.id}>
+                {section === "Movimenti" && selecting && (
+                  <td>
+                    <input
+                      style={{ width: "auto" }}
+                      type="checkbox"
+                      aria-label={`Seleziona ${t.description}`}
+                      checked={selected.includes(t.id)}
+                      onChange={(e) =>
+                        setSelected((ids) =>
+                          e.target.checked
+                            ? [...ids, t.id]
+                            : ids.filter((id) => id !== t.id),
+                        )
+                      }
+                    />
+                  </td>
+                )}
                 <td>
                   <button
                     className="text-button movement-name"
@@ -637,6 +668,58 @@ export default function BudgetApp() {
                   )
                 }
               />
+              {section === "Movimenti" && (
+                <div className="selection-toolbar">
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      setSelecting(!selecting);
+                      setSelected([]);
+                    }}
+                  >
+                    {selecting ? "Annulla selezione" : "Seleziona movimenti"}
+                  </button>
+                  {selecting && (
+                    <>
+                      <button
+                        className="secondary"
+                        onClick={() =>
+                          setSelected((movements.data || []).map((t) => t.id))
+                        }
+                      >
+                        Seleziona tutti nel periodo
+                      </button>
+                      <button
+                        className="primary"
+                        disabled={
+                          busy || !selected.length || selected.length > 1000
+                        }
+                        onClick={() => {
+                          if (
+                            confirm(
+                              `Eliminare definitivamente ${selected.length} movimenti selezionati?`,
+                            )
+                          )
+                            void run(async () => {
+                              await write("/transactions/bulk-delete", "POST", {
+                                ids: selected,
+                              });
+                              setSelected([]);
+                              setSelecting(false);
+                            });
+                        }}
+                      >
+                        Elimina selezionati ({selected.length})
+                      </button>
+                      {selected.length > 1000 && (
+                        <span>
+                          Seleziona al massimo 1.000 movimenti per operazione.
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               {movementsTable}
             </section>
           )}

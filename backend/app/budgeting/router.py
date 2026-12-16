@@ -3,7 +3,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
@@ -12,6 +12,7 @@ from app.budgeting.models import Category, MonthlyBudget, Transaction
 from app.budgeting.queries import report
 from app.budgeting.schemas import (
     BudgetInput,
+    BulkDelete,
     CategoryInput,
     CategoryView,
     DeleteCategory,
@@ -22,6 +23,25 @@ from app.budgeting.services import BudgetService, CategoryService, TransactionSe
 from app.core.database import get_db
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+
+
+@router.post("/transactions/bulk-delete")
+def bulk_delete(
+    data: BulkDelete,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Delete selected owned movements atomically; reject missing or foreign IDs."""
+    ids = set(data.ids)
+    owned = set(
+        db.scalars(
+            select(Transaction.id).where(Transaction.user_id == user.id, Transaction.id.in_(ids))
+        )
+    )
+    if owned != ids:
+        raise HTTPException(404, "Uno o più movimenti non sono disponibili. Aggiorna la lista.")
+    db.execute(delete(Transaction).where(Transaction.user_id == user.id, Transaction.id.in_(ids)))
+    return {"deleted": len(ids)}
 
 
 @router.get("/categories", response_model=list[CategoryView])

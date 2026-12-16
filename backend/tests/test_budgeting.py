@@ -20,8 +20,16 @@ def client(tmp_path):
     with factory.begin() as db:
         db.add_all(
             [
-                User(username="alice", password_hash=passwords.hash("testing-password")),
-                User(username="bob", password_hash=passwords.hash("testing-password")),
+                User(
+                    username="alice",
+                    password_hash=passwords.hash("testing-password"),
+                    initialized=True,
+                ),
+                User(
+                    username="bob",
+                    password_hash=passwords.hash("testing-password"),
+                    initialized=True,
+                ),
             ]
         )
 
@@ -47,6 +55,65 @@ def login(client, username="alice"):
     )
     assert response.status_code == 200
     client.headers["x-csrf-token"] = response.json()["csrf"]
+
+
+def test_new_account_defaults_once(client):
+    from sqlalchemy import select
+
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
+    db.scalar(select(User).where(User.username == "alice")).initialized = False
+    db.commit()
+    generator.close()
+    response = client.post(
+        "/api/auth/login", json={"username": "alice", "password": "testing-password"}
+    )
+    year = response.json()["example_year"]
+    client.headers["x-csrf-token"] = response.json()["csrf"]
+    cats = client.get("/api/categories").json()
+    assert len(cats) == 12
+    assert {c["name"] for c in cats if c["parent_id"] is None} == {
+        "Necessità",
+        "Extra",
+        "💼Stipendio",
+        "💰Extra",
+    }
+    rows = client.get(f"/api/transactions?start={year}-01-01&end={year}-03-31").json()
+    assert len(rows) == 10
+    assert {r["date"][5:7] for r in rows} == {"01", "02", "03"}
+    assert all(r["description"].startswith("[Esempio]") for r in rows)
+    assert (
+        client.post("/api/transactions/bulk-delete", json={"ids": [r["id"] for r in rows]}).json()[
+            "deleted"
+        ]
+        == 10
+    )
+    login(client)
+    assert client.get(f"/api/transactions?start={year}-01-01&end={year}-03-31").json() == []
+    assert len(client.get("/api/categories").json()) == 12
+
+
+def test_bulk_delete_atomic_and_owned(client):
+    login(client)
+    cid = category(client)
+    first = movement(client, cid).json()["id"]
+    second = movement(client, cid).json()["id"]
+    login(client, "bob")
+    foreign = movement(client, category(client)).json()["id"]
+    login(client)
+    assert (
+        client.post("/api/transactions/bulk-delete", json={"ids": [first, foreign]}).status_code
+        == 404
+    )
+    assert report(client)["expense"] == 24690
+    assert client.post("/api/transactions/bulk-delete", json={"ids": []}).status_code == 422
+    assert (
+        client.post("/api/transactions/bulk-delete", json={"ids": [first, second, first]}).json()[
+            "deleted"
+        ]
+        == 2
+    )
+    assert report(client)["expense"] == 0
 
 
 def category(client, name="Casa", parent=None, kind="expense"):
