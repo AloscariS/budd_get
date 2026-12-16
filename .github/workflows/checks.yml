@@ -45,7 +45,7 @@ jobs:
       - name: Check both services
         run: |
           for attempt in $(seq 1 30); do
-            if curl -fsS http://localhost:3000/api/health && curl -fsS http://localhost:3000/ > /dev/null; then
+            if curl -fsS http://localhost:3000/api/health && curl -fsS http://localhost:3000/ > /dev/null && curl -fsS http://localhost:3000/logo.svg > /dev/null; then
               exit 0
             fi
             sleep 2
