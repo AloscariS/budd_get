@@ -31,7 +31,7 @@ def login(
     data: Credentials,
     request: Request,
     response: Response,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Create a revocable session after verifying credentials."""
     if request.headers.get("origin") != settings.app_origin:
@@ -77,7 +77,9 @@ def login(
 
 @router.get("/me")
 def me(
-    request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Return account preferences and this session's CSRF token."""
     session = db.get(LoginSession, digest(request.cookies["session"]))
@@ -89,13 +91,11 @@ def logout(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Revoke the current session."""
     db.execute(
-        delete(LoginSession).where(
-            LoginSession.token_hash == digest(request.cookies["session"])
-        )
+        delete(LoginSession).where(LoginSession.token_hash == digest(request.cookies["session"]))
     )
     response.delete_cookie("session")
     return {"ok": True}

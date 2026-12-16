@@ -25,7 +25,7 @@ router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
 
 @router.get("/categories", response_model=list[CategoryView])
-def categories(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def categories(user: User = Depends(current_user), db: Session = Depends(get_db, scope="function")):
     """List the owner's category tree in display order."""
     return list(
         db.scalars(
@@ -40,7 +40,7 @@ def categories(user: User = Depends(current_user), db: Session = Depends(get_db)
 def create_category(
     data: CategoryInput,
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Create a category or subcategory."""
     return CategoryService(db, user.id).save(data)
@@ -51,7 +51,7 @@ def update_category(
     category_id: int,
     data: CategoryInput,
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Rename, reorder or reparent a category without changing its ID."""
     return CategoryService(db, user.id).save(data, category_id)
@@ -59,7 +59,9 @@ def update_category(
 
 @router.get("/categories/{category_id}/deletion")
 def preview(
-    category_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
+    category_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Preview the records involved in deletion."""
     return CategoryService(db, user.id).preview(category_id)
@@ -70,7 +72,7 @@ def delete_category(
     category_id: int,
     data: DeleteCategory,
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Execute a confirmed category deletion policy."""
     CategoryService(db, user.id).remove(category_id, data)
@@ -88,7 +90,7 @@ def transactions(
     start: date,
     end: date,
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """List movements within an inclusive date range."""
     validate_range(start, end)
@@ -109,7 +111,7 @@ def transactions(
 def create_transaction(
     data: TransactionInput,
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Record an income or expense."""
     return TransactionService(db, user.id).save(data)
@@ -120,7 +122,7 @@ def update_transaction(
     transaction_id: int,
     data: TransactionInput,
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Edit an owned movement."""
     return TransactionService(db, user.id).save(data, transaction_id)
@@ -130,7 +132,7 @@ def update_transaction(
 def delete_transaction(
     transaction_id: int,
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Delete an owned movement."""
     db.delete(TransactionService(db, user.id).get(transaction_id))
@@ -139,7 +141,9 @@ def delete_transaction(
 
 @router.put("/budgets")
 def save_budget(
-    data: BudgetInput, user: User = Depends(current_user), db: Session = Depends(get_db)
+    data: BudgetInput,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Set an optional category/month target."""
     budget = BudgetService(db, user.id).save(data)
@@ -148,7 +152,9 @@ def save_budget(
 
 @router.delete("/budgets/{budget_id}")
 def delete_budget(
-    budget_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
+    budget_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Remove a target so reports omit its comparison."""
     budget = db.get(MonthlyBudget, budget_id)
@@ -163,7 +169,7 @@ def dashboard(
     start: date,
     end: date,
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ):
     """Return dashboard figures using the movement list's date boundaries."""
     validate_range(start, end)

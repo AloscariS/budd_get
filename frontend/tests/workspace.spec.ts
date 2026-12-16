@@ -1,0 +1,100 @@
+import { test, expect } from "@playwright/test";
+
+test("account, categories, movements, optional budgets and persistent theme", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Nome utente").fill("browser-test");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("synthetic-test-password");
+  await page.getByRole("button", { name: "Accedi al tuo account" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Uno sguardo d’insieme" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Categorie", exact: true }).click();
+  await page.getByRole("button", { name: "Nuova categoria" }).click();
+  await page.getByLabel("Nome", { exact: true }).fill("Casa");
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByRole("button", { name: "Nuova categoria" }).click();
+  await page.getByLabel("Nome", { exact: true }).fill("Affitto");
+  await page
+    .getByLabel("Categoria principale")
+    .selectOption({ label: "Uscite · Casa" });
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByRole("button", { name: "Movimenti", exact: true }).click();
+  await page.getByRole("button", { name: "Nuovo movimento" }).click();
+  await page.getByLabel("Descrizione").fill("Affitto del mese");
+  await page.getByLabel("Importo (€)").fill("700,50");
+  await page
+    .getByLabel("Categoria", { exact: true })
+    .selectOption({ label: "Uscite · Casa / Affitto" });
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Affitto del mese", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Budget", exact: true }).click();
+  await expect(
+    page.getByText("I tuoi obiettivi sono facoltativi"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Imposta budget" }).click();
+  await page
+    .getByLabel("Categoria", { exact: true })
+    .selectOption({ label: "Uscite · Casa" });
+  await page.getByLabel("Budget (€)").fill("1000");
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect(page.getByText(/Disponibile:/)).toContainText("299,50");
+  await page.getByRole("button", { name: "Impostazioni", exact: true }).click();
+  await page.getByLabel("Tema", { exact: true }).selectOption("dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Impostazioni", exact: true }).click();
+  await page.getByLabel("Tema", { exact: true }).selectOption("light");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Panoramica", exact: true }).click();
+  await page.screenshot({ path: "../docs/preview.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.getByRole("button", { name: "Nuovo movimento" }),
+  ).toBeVisible();
+  await page.screenshot({ path: "../docs/mobile-preview.png", fullPage: true });
+  const overflow = await page.evaluate(() =>
+    [...document.querySelectorAll("body *")]
+      .filter((e) => {
+        if (e.getBoundingClientRect().right <= window.innerWidth + 1)
+          return false;
+        let parent = e.parentElement;
+        while (parent && parent !== document.body) {
+          if (
+            ["auto", "hidden", "scroll", "clip"].includes(
+              getComputedStyle(parent).overflowX,
+            )
+          )
+            return false;
+          parent = parent.parentElement;
+        }
+        return true;
+      })
+      .map((e) => ({
+        tag: e.tagName,
+        class: String(e.className),
+        width: e.getBoundingClientRect().width,
+        position: getComputedStyle(e).position,
+      }))
+      .slice(0, 20),
+  );
+  expect(overflow).toEqual([]);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("button", { name: "Esci", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Accedi al tuo account" }),
+  ).toBeVisible();
+});

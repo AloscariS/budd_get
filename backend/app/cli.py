@@ -51,9 +51,7 @@ def main():
         else:
             db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
             db.execute(
-                delete(LoginAttempt).where(
-                    LoginAttempt.key == digest(user.username.lower())
-                )
+                delete(LoginAttempt).where(LoginAttempt.key == digest(user.username.lower()))
             )
         user.password_hash = passwords.hash(password)
     print("Account updated. You can now sign in.")

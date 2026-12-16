@@ -19,9 +19,7 @@ def report(db, user_id, start, end):
     Returns:
         Totals, category distribution, monthly trend and budget comparisons.
     """
-    categories = {
-        c.id: c for c in db.scalars(select(Category).where(Category.user_id == user_id))
-    }
+    categories = {c.id: c for c in db.scalars(select(Category).where(Category.user_id == user_id))}
     movements = list(
         db.scalars(
             select(Transaction).where(
@@ -55,10 +53,7 @@ def report(db, user_id, start, end):
             select(Transaction).where(
                 Transaction.user_id == user_id,
                 Transaction.date >= start.replace(day=1),
-                Transaction.date
-                <= end.replace(
-                        day=monthrange(end.year, end.month)[1]
-                ),
+                Transaction.date <= end.replace(day=monthrange(end.year, end.month)[1]),
             )
         )
     )

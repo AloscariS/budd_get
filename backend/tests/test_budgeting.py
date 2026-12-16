@@ -20,9 +20,7 @@ def client(tmp_path):
     with factory.begin() as db:
         db.add_all(
             [
-                User(
-                    username="alice", password_hash=passwords.hash("testing-password")
-                ),
+                User(username="alice", password_hash=passwords.hash("testing-password")),
                 User(username="bob", password_hash=passwords.hash("testing-password")),
             ]
         )
@@ -80,15 +78,10 @@ def test_authentication_csrf_logout_and_theme(client):
     login(client)
     csrf = client.headers.pop("x-csrf-token")
     assert (
-        client.post(
-            "/api/categories", json={"name": "Casa", "kind": "expense"}
-        ).status_code
-        == 403
+        client.post("/api/categories", json={"name": "Casa", "kind": "expense"}).status_code == 403
     )
     client.headers["x-csrf-token"] = csrf
-    assert (
-        client.patch("/api/auth/appearance", json={"theme": "dark"}).status_code == 200
-    )
+    assert client.patch("/api/auth/appearance", json={"theme": "dark"}).status_code == 200
     assert client.get("/api/auth/me").json()["theme"] == "dark"
     assert client.post("/api/auth/logout").status_code == 200
     assert client.get("/api/auth/me").status_code == 401
@@ -129,9 +122,7 @@ def test_category_deletion_policies(client, action):
         json={"category_id": child, "month": "2026-12", "amount_cents": 500},
     )
     assert (
-        client.request(
-            "DELETE", f"/api/categories/{root}", json={"action": "delete"}
-        ).status_code
+        client.request("DELETE", f"/api/categories/{root}", json={"action": "delete"}).status_code
         == 409
     )
     assert (
@@ -201,8 +192,6 @@ def test_invalid_amount_range_and_rate_limit(client):
             == 401
         )
     assert (
-        client.post(
-            "/api/auth/login", json={"username": "alice", "password": "wrong"}
-        ).status_code
+        client.post("/api/auth/login", json={"username": "alice", "password": "wrong"}).status_code
         == 429
     )

@@ -24,9 +24,7 @@ def upgrade():
     op.create_table(
         "sessions",
         sa.Column("token_hash", sa.String(64), primary_key=True),
-        sa.Column(
-            "user_id", sa.Integer, sa.ForeignKey("users.id"), nullable=False, index=True
-        ),
+        sa.Column("user_id", sa.Integer, sa.ForeignKey("users.id"), nullable=False, index=True),
         sa.Column("csrf_token", sa.String(64), nullable=False),
         sa.Column("expires_at", sa.Integer, nullable=False),
     )
@@ -39,9 +37,7 @@ def upgrade():
     op.create_table(
         "categories",
         sa.Column("id", sa.Integer, primary_key=True),
-        sa.Column(
-            "user_id", sa.Integer, sa.ForeignKey("users.id"), nullable=False, index=True
-        ),
+        sa.Column("user_id", sa.Integer, sa.ForeignKey("users.id"), nullable=False, index=True),
         sa.Column("name", sa.String(80), nullable=False),
         sa.Column("kind", sa.String(10), nullable=False),
         sa.Column("parent_id", sa.Integer, sa.ForeignKey("categories.id")),
@@ -52,9 +48,7 @@ def upgrade():
     op.create_table(
         "transactions",
         sa.Column("id", sa.Integer, primary_key=True),
-        sa.Column(
-            "user_id", sa.Integer, sa.ForeignKey("users.id"), nullable=False, index=True
-        ),
+        sa.Column("user_id", sa.Integer, sa.ForeignKey("users.id"), nullable=False, index=True),
         sa.Column(
             "category_id",
             sa.Integer,
@@ -70,12 +64,8 @@ def upgrade():
     op.create_table(
         "monthly_budgets",
         sa.Column("id", sa.Integer, primary_key=True),
-        sa.Column(
-            "user_id", sa.Integer, sa.ForeignKey("users.id"), nullable=False, index=True
-        ),
-        sa.Column(
-            "category_id", sa.Integer, sa.ForeignKey("categories.id"), nullable=False
-        ),
+        sa.Column("user_id", sa.Integer, sa.ForeignKey("users.id"), nullable=False, index=True),
+        sa.Column("category_id", sa.Integer, sa.ForeignKey("categories.id"), nullable=False),
         sa.Column("month", sa.String(7), nullable=False),
         sa.Column("amount_cents", sa.Integer, nullable=False),
         sa.UniqueConstraint("user_id", "category_id", "month"),

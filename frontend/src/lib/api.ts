@@ -1,0 +1,82 @@
+export type Category = {
+  id: number;
+  name: string;
+  kind: "income" | "expense";
+  parent_id: number | null;
+  position: number;
+  system: boolean;
+};
+export type Movement = {
+  id: number;
+  description: string;
+  category_id: number;
+  amount_cents: number;
+  date: string;
+};
+export type Account = {
+  username: string;
+  theme: "light" | "dark" | "system";
+  csrf: string;
+};
+export type Report = {
+  income: number;
+  expense: number;
+  balance: number;
+  categories: { id: number; name: string; kind: string; amount: number }[];
+  months: { month: string; income: number; expense: number }[];
+  budgets: {
+    id: number;
+    category_id: number;
+    month: string;
+    budget_cents: number;
+    actual_cents: number;
+    difference_cents: number;
+  }[];
+};
+export async function api<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  csrf?: string,
+): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method,
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(
+      typeof data.detail === "string"
+        ? data.detail
+        : "Controlla i dati inseriti e riprova.",
+    );
+  }
+  return response.json();
+}
+export const money = (cents: number) =>
+  new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(
+    cents / 100,
+  );
+export function cents(value: FormDataEntryValue | null): number {
+  const text = String(value).replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(text))
+    throw new Error("Inserisci un importo con al massimo due decimali.");
+  const [whole, fraction = ""] = text.split(".");
+  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+}
+export function today() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+export function monthRange(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return {
+    start: `${month}-01`,
+    end: `${month}-${new Date(y, m, 0).getDate()}`,
+  };
+}

@@ -19,18 +19,14 @@ class CategoryService:
 
     def save(self, data, category_id=None):
         """Create or update a category while preserving the two-level tree."""
-        category = (
-            self.get(category_id) if category_id else Category(user_id=self.user_id)
-        )
+        category = self.get(category_id) if category_id else Category(user_id=self.user_id)
         if category.system:
             raise HTTPException(409, "Unknown è una categoria di sistema")
         if not data.name.strip():
             raise HTTPException(422, "Inserisci un nome")
         children = (
             self.db.scalar(
-                select(func.count())
-                .select_from(Category)
-                .where(Category.parent_id == category_id)
+                select(func.count()).select_from(Category).where(Category.parent_id == category_id)
             )
             if category_id
             else 0
@@ -51,9 +47,7 @@ class CategoryService:
         if category_id and category.kind != data.kind:
             used = any(
                 self.db.scalar(
-                    select(func.count())
-                    .select_from(model)
-                    .where(model.category_id == category_id)
+                    select(func.count()).select_from(model).where(model.category_id == category_id)
                 )
                 for model in (Transaction, MonthlyBudget)
             )
@@ -83,9 +77,7 @@ class CategoryService:
                 .where(MonthlyBudget.category_id == category_id)
             ),
             "children": self.db.scalar(
-                select(func.count())
-                .select_from(Category)
-                .where(Category.parent_id == category_id)
+                select(func.count()).select_from(Category).where(Category.parent_id == category_id)
             ),
         }
 
@@ -98,9 +90,7 @@ class CategoryService:
                 "Sposta o elimina prima le sottocategorie; Unknown non è eliminabile",
             )
         if data.action == "delete":
-            self.db.execute(
-                delete(Transaction).where(Transaction.category_id == category_id)
-            )
+            self.db.execute(delete(Transaction).where(Transaction.category_id == category_id))
         else:
             if data.action == "unknown":
                 target = self.db.scalar(
@@ -128,9 +118,7 @@ class CategoryService:
                 .where(Transaction.category_id == category_id)
                 .values(category_id=target.id)
             )
-        self.db.execute(
-            delete(MonthlyBudget).where(MonthlyBudget.category_id == category_id)
-        )
+        self.db.execute(delete(MonthlyBudget).where(MonthlyBudget.category_id == category_id))
         self.db.delete(category)
 
 
@@ -150,11 +138,7 @@ class TransactionService:
         CategoryService(self.db, self.user_id).get(data.category_id)
         if not data.description.strip():
             raise HTTPException(422, "Inserisci una descrizione")
-        movement = (
-            self.get(transaction_id)
-            if transaction_id
-            else Transaction(user_id=self.user_id)
-        )
+        movement = self.get(transaction_id) if transaction_id else Transaction(user_id=self.user_id)
         for key, value in data.model_dump().items():
             setattr(movement, key, value.strip() if key == "description" else value)
         self.db.add(movement)
