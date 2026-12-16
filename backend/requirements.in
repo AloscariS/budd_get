@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+sqlalchemy
+alembic
+pydantic-settings
+pwdlib[argon2]
+pytest
+httpx
+ruff
