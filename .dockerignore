@@ -1,0 +1,11 @@
+.git
+.env
+.venv
+data
+backups
+**/node_modules
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/test-results
+**/playwright-report
