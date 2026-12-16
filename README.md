@@ -1,6 +1,6 @@
 # budd_get
 
-**Le tue finanze, con chiarezza.** Una web app personale per registrare entrate e
+Una web app personale per registrare entrate e
 uscite, capire dove spendi e confrontare le spese con budget mensili facoltativi.
 
 Questa prima versione include account e password, categorie e sottocategorie,
@@ -24,6 +24,11 @@ In **Movimenti → Seleziona movimenti** puoi selezionare singole righe oppure
 Cambiare periodo o sezione azzera la selezione; massimo 1.000 movimenti per operazione.
 
 ![Panoramica di budd_get con dati sintetici di prova](docs/preview.png)
+
+La navigazione si riduce alle icone su desktop e si chiude su mobile usando il
+pulsante accanto al nome dell’app.
+Anteprime: [accesso](docs/login-preview.png), [tema scuro](docs/dark-preview.png),
+[mobile](docs/mobile-preview.png).
 
 ## Avvio consigliato: Docker, passo per passo
 

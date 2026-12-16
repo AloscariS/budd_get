@@ -4,12 +4,12 @@ import { money, type Category } from "../../lib/api";
 
 export function Brand() {
   return (
-    <div className="brand">
+    <span className="brand">
       <span className="brand-icon">
         <Wallet size={22} />
       </span>
-      budd<span className="brand-light">_get</span>
-    </div>
+      <span className="brand-name">budd_get</span>
+    </span>
   );
 }
 export function SectionTitle({
@@ -18,14 +18,14 @@ export function SectionTitle({
   action,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   action?: ReactNode;
 }) {
   return (
     <div className="section-title">
       <div>
         <h2>{title}</h2>
-        <p>{subtitle}</p>
+        {subtitle && <p>{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -62,9 +62,6 @@ export function Stat({
         <span className={`stat-icon ${positive ? "income" : ""}`}>{icon}</span>
       </div>
       <strong>{money(value)}</strong>
-      <small>
-        {featured ? "Entrate meno uscite" : "Nel periodo selezionato"}
-      </small>
     </article>
   );
 }
