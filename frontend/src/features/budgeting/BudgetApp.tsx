@@ -65,7 +65,8 @@ export default function BudgetApp() {
     enabled: !!user,
   });
   const cats = categories.data || [];
-  const movementFilters = useMovementFilters(cats);
+  const visibleCategories = cats.filter((category) => !category.system);
+  const movementFilters = useMovementFilters(visibleCategories);
   const movementParams = movementFilters.params.toString();
   useEffect(() => {
     setSelected([]);
@@ -94,6 +95,7 @@ export default function BudgetApp() {
   );
   const label = (id: number) => {
     const c = cats.find((c) => c.id === id);
+    if (c?.system) return "Senza categoria";
     const p = cats.find((p) => p.id === c?.parent_id);
     return c ? `${p ? p.name + " / " : ""}${c.name}` : "";
   };
@@ -236,7 +238,7 @@ export default function BudgetApp() {
         ? report.error
         : null) || categories.error;
   function options() {
-    return cats.map((c) => (
+    return visibleCategories.map((c) => (
       <option key={c.id} value={c.id}>
         {c.kind === "income" ? "Entrate" : "Uscite"} · {label(c.id)}
       </option>
@@ -297,7 +299,9 @@ export default function BudgetApp() {
                 <td>
                   {new Date(t.date + "T12:00:00").toLocaleDateString("it-IT")}
                 </td>
-                <td className={`right amount ${income ? "positive" : ""}`}>
+                <td
+                  className={`right amount ${income ? "positive" : "expense-amount"}`}
+                >
                   {income ? "+" : "−"}
                   {money(t.amount_cents)}
                 </td>
@@ -388,30 +392,23 @@ export default function BudgetApp() {
         </div>
       </aside>
       <main className="main">
-        <div className="content">
+        <div
+          className={`content${section === "Impostazioni" ? "" : " has-movement-fab"}`}
+        >
           <div className="page-heading">
             <h1>{section}</h1>
-            {section !== "Impostazioni" && (
+            {(section === "Categorie" || section === "Budget") && (
               <button
                 className="primary"
                 onClick={() => {
                   setError("");
                   setEditor({
-                    type:
-                      section === "Categorie"
-                        ? "category"
-                        : section === "Budget"
-                          ? "budget"
-                          : "movement",
+                    type: section === "Categorie" ? "category" : "budget",
                   });
                 }}
               >
                 <Plus size={18} />
-                {section === "Categorie"
-                  ? "Nuova categoria"
-                  : section === "Budget"
-                    ? "Imposta budget"
-                    : "Nuovo movimento"}
+                {section === "Categorie" ? "Nuova categoria" : "Imposta budget"}
               </button>
             )}
           </div>
@@ -465,12 +462,16 @@ export default function BudgetApp() {
             </div>
           )}
           {section === "Panoramica" && (
-            <Overview categories={cats} renderMovements={movementsTable} />
+            <Overview
+              categories={visibleCategories}
+              categoryLabel={label}
+              renderMovements={movementsTable}
+            />
           )}
           {section === "Movimenti" && (
             <>
               <MovementFilters
-                categories={cats}
+                categories={visibleCategories}
                 filters={movementFilters}
                 bounds={movementBounds.data}
               />
@@ -603,7 +604,7 @@ export default function BudgetApp() {
           )}
           {section === "Categorie" && (
             <Categories
-              cats={cats}
+              cats={visibleCategories}
               edit={(next) => {
                 setError("");
                 setEditor(next);
@@ -654,6 +655,20 @@ export default function BudgetApp() {
           )}
         </div>
       </main>
+      {section !== "Impostazioni" && (
+        <button
+          type="button"
+          className="movement-fab"
+          aria-label="Nuovo movimento"
+          title="Nuovo movimento"
+          onClick={() => {
+            setError("");
+            setEditor({ type: "movement" });
+          }}
+        >
+          <Plus aria-hidden="true" size={30} strokeWidth={2.5} />
+        </button>
+      )}
       {editor && (
         <EntryEditor
           editor={editor}

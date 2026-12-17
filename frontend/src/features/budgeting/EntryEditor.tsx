@@ -150,7 +150,7 @@ export default function EntryEditor({
                 initialId={editor.value?.category_id}
                 label={label}
               />
-              {!cats.length && (
+              {!cats.some((category) => !category.system) && (
                 <p>Crea prima una categoria nella sezione Categorie.</p>
               )}
               <label className="check-inline">
@@ -226,7 +226,7 @@ export default function EntryEditor({
                   <label>
                     Azione
                     <select name="action">
-                      <option value="unknown">Assegna a Unknown</option>
+                      <option value="unknown">Lascia senza categoria</option>
                       <option value="reassign">
                         Riassegna a un’altra categoria
                       </option>
@@ -240,6 +240,7 @@ export default function EntryEditor({
                       {cats
                         .filter(
                           (c) =>
+                            !c.system &&
                             c.id !== editor.value.id &&
                             c.kind === editor.value.kind,
                         )

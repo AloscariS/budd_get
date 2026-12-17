@@ -223,6 +223,7 @@
   --border: #e2e6eb;
   --accent: #347c69;
   --accent-soft: #eaf3ef;
+  --expense-amount: #39434f;
   --sidebar: #fff;
   --shadow: none;
   color-scheme: light;
@@ -235,6 +236,7 @@
   --border: #303844;
   --accent: #86c9b3;
   --accent-soft: #263e36;
+  --expense-amount: #cbd4da;
   --sidebar: #151a21;
   --shadow: none;
   color-scheme: dark;
@@ -569,6 +571,43 @@ tbody tr:last-child td {
 }
 .positive {
   color: var(--accent);
+}
+.expense-amount {
+  color: var(--expense-amount);
+}
+.content.has-movement-fab {
+  padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+}
+.movement-fab {
+  position: fixed;
+  z-index: 6;
+  right: max(20px, env(safe-area-inset-right, 0px));
+  bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent));
+  background: color-mix(in srgb, var(--accent-soft) 82%, transparent);
+  color: var(--accent);
+  box-shadow:
+    0 6px 24px #0002,
+    inset 0 1px 0 #ffffff35;
+  backdrop-filter: blur(14px);
+}
+.movement-fab:hover {
+  background: var(--accent-soft);
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .movement-fab {
+    transition: none;
+  }
+  .movement-fab:hover {
+    transform: none;
+  }
 }
 .tag {
   display: inline-block;

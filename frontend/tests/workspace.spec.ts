@@ -24,6 +24,13 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await expect(
     page.getByRole("heading", { name: "Categorie", exact: true }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Nuovo movimento", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Nuovo movimento" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Annulla", exact: true }).click();
   await page.getByRole("button", { name: "Espandi navigazione" }).click();
   await page.getByRole("button", { name: "Nuova categoria" }).click();
   await expect(page.getByLabel("Ordine")).toHaveCount(0);
@@ -171,6 +178,9 @@ test("account, categories, movements, optional budgets and persistent theme", as
   ).toBeVisible();
   await page.getByRole("button", { name: "Ripristina filtri" }).click();
   await page.getByRole("button", { name: "Impostazioni", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Nuovo movimento", exact: true }),
+  ).toHaveCount(0);
   await page.getByLabel("Tema", { exact: true }).selectOption("dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByRole("button", { name: "Panoramica", exact: true }).click();
@@ -266,6 +276,24 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await expect(
     page.getByRole("button", { name: "Seleziona movimenti" }),
   ).toBeVisible();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Categorie", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Elimina categoria Affitto" }).click();
+  await page.getByRole("button", { name: "Conferma eliminazione" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Unknown", { exact: true })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Nuovo movimento", exact: true })
+    .click();
+  const categoryPicker = page.getByRole("combobox", {
+    name: "Categoria",
+    exact: true,
+  });
+  await categoryPicker.fill("Unknown");
+  await expect(page.getByText("Nessuna categoria trovata.")).toBeVisible();
+  await page.getByRole("button", { name: "Annulla", exact: true }).click();
   await page.getByRole("button", { name: "Esci", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Accedi al tuo account" }),

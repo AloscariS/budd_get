@@ -24,7 +24,9 @@ export default function MovementCategoryPicker({
   const [active, setActive] = useState(-1);
   useDismissible(open, panel, input, () => setOpen(false));
   const parents = new Set(categories.map((category) => category.parent_id));
-  const options = categories.filter((category) => !parents.has(category.id));
+  const options = categories.filter(
+    (category) => !category.system && !parents.has(category.id),
+  );
   const path = (category: Category) =>
     `${category.kind === "income" ? "Entrate" : "Uscite"} · ${label(category.id)}`;
   const results = options.filter((category) =>

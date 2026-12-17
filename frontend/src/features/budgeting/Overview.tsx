@@ -96,7 +96,13 @@ function delta(
   return `${sign}${absolute} · ${relative}`;
 }
 
-function OverviewCharts({ data }: { data: OverviewData }) {
+function OverviewCharts({
+  data,
+  categoryLabel,
+}: {
+  data: OverviewData;
+  categoryLabel: (id: number) => string;
+}) {
   const [bars, setBars] = useState(true);
   const [line, setLine] = useState(true);
   const granularity = data.granularity;
@@ -117,6 +123,10 @@ function OverviewCharts({ data }: { data: OverviewData }) {
     return format.format(new Date(date));
   };
   const expense = data.current?.expense || 0;
+  const distribution = data.categories.map((row) => ({
+    ...row,
+    name: categoryLabel(row.id) || row.name,
+  }));
   return (
     <div className="overview-charts">
       <section className="card">
@@ -223,7 +233,7 @@ function OverviewCharts({ data }: { data: OverviewData }) {
             <ResponsiveContainer width="100%" height={160}>
               <PieChart>
                 <Pie
-                  data={data.categories}
+                  data={distribution}
                   dataKey="amount"
                   nameKey="name"
                   innerRadius={45}
@@ -231,7 +241,7 @@ function OverviewCharts({ data }: { data: OverviewData }) {
                   stroke="none"
                   isAnimationActive={false}
                 >
-                  {data.categories.map((row, i) => (
+                  {distribution.map((row, i) => (
                     <Cell key={row.id} fill={palette[i % palette.length]} />
                   ))}
                 </Pie>
@@ -242,7 +252,7 @@ function OverviewCharts({ data }: { data: OverviewData }) {
               </PieChart>
             </ResponsiveContainer>
             <ol>
-              {data.categories.map((row, i) => (
+              {distribution.map((row, i) => (
                 <li key={row.id}>
                   <i style={{ background: palette[i % palette.length] }} />
                   <span>{row.name}</span>
@@ -265,9 +275,11 @@ function OverviewCharts({ data }: { data: OverviewData }) {
 
 export default function Overview({
   categories,
+  categoryLabel,
   renderMovements,
 }: {
   categories: Category[];
+  categoryLabel: (id: number) => string;
   renderMovements: (items: Movement[]) => ReactNode;
 }) {
   const filters = useMovementFilters(categories);
@@ -348,7 +360,7 @@ export default function Overview({
               );
             })}
           </div>
-          <OverviewCharts data={data} />
+          <OverviewCharts data={data} categoryLabel={categoryLabel} />
           <section className="card movements">
             <SectionTitle title="Ultimi movimenti" />
             {renderMovements(data.movements)}
