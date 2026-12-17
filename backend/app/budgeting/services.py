@@ -1,7 +1,7 @@
 """Owner-scoped financial rules, executed in the request transaction."""
 
 from fastapi import HTTPException
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 
 from app.budgeting.models import Category, MonthlyBudget, Transaction
 
@@ -134,12 +134,18 @@ class TransactionService:
         return movement
 
     def save(self, data, transaction_id=None):
-        """Save a movement with a valid owned category."""
-        CategoryService(self.db, self.user_id).get(data.category_id)
+        """Save a movement and require a leaf for new category assignments."""
+        movement = self.get(transaction_id) if transaction_id else Transaction(user_id=self.user_id)
+        category = CategoryService(self.db, self.user_id).get(data.category_id)
+        if category.id != movement.category_id and self.db.scalar(
+            select(
+                exists().where(Category.user_id == self.user_id, Category.parent_id == category.id)
+            )
+        ):
+            raise HTTPException(422, "Scegli una categoria senza sottocategorie")
         if not data.description.strip():
             raise HTTPException(422, "Inserisci una descrizione")
-        movement = self.get(transaction_id) if transaction_id else Transaction(user_id=self.user_id)
-        for key, value in data.model_dump().items():
+        for key, value in data.model_dump(exclude_unset=True).items():
             setattr(movement, key, value.strip() if key == "description" else value)
         self.db.add(movement)
         self.db.flush()

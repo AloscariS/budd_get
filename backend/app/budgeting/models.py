@@ -2,7 +2,7 @@
 
 from datetime import date as Date
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -29,6 +29,7 @@ class Transaction(Base):
     description: Mapped[str] = mapped_column(String(200))
     amount_cents: Mapped[int]
     date: Mapped[Date] = mapped_column(index=True)
+    recurring: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class MonthlyBudget(Base):

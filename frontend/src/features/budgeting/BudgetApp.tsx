@@ -3,10 +3,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Categories from "./Categories";
 import EntryEditor, { type Editor } from "./EntryEditor";
-import { Brand, Empty, SectionTitle, Stat } from "./components";
+import Overview from "./Overview";
+import { Brand, Empty, SectionTitle } from "./components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowDownLeft,
   ArrowUpRight,
   PanelLeftClose,
   PanelLeftOpen,
@@ -18,20 +18,7 @@ import {
   Settings,
   Shapes,
   Target,
-  Wallet,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import {
   api,
   cents,
@@ -44,14 +31,6 @@ import {
   type Report,
 } from "../../lib/api";
 
-const palette = [
-  "#398875",
-  "#e2a04b",
-  "#7b78bf",
-  "#4e90b7",
-  "#bd6e86",
-  "#95a857",
-];
 const sections = [
   { name: "Panoramica", icon: LayoutDashboard },
   { name: "Movimenti", icon: List },
@@ -90,12 +69,12 @@ export default function BudgetApp() {
     queryKey: ["movements", range],
     queryFn: () =>
       api<Movement[]>(`/transactions?start=${range.start}&end=${range.end}`),
-    enabled: !!user,
+    enabled: !!user && section === "Movimenti",
   });
   const report = useQuery({
     queryKey: ["report", range],
     queryFn: () => api<Report>(`/report?start=${range.start}&end=${range.end}`),
-    enabled: !!user,
+    enabled: !!user && section === "Budget",
   });
   const cats = categories.data || [];
   const label = (id: number) => {
@@ -144,6 +123,7 @@ export default function BudgetApp() {
             amount_cents: cents(data.get("amount")),
             category_id: Number(data.get("category")),
             date: data.get("date"),
+            recurring: data.has("recurring"),
           },
         );
       if (editor?.type === "category")
@@ -234,8 +214,12 @@ export default function BudgetApp() {
     );
 
   const data = report.data;
-  const expenseCategories =
-    data?.categories.filter((c) => c.kind === "expense") || [];
+  const queryError =
+    (section === "Movimenti"
+      ? movements.error
+      : section === "Budget"
+        ? report.error
+        : null) || categories.error;
   function options() {
     return cats.map((c) => (
       <option key={c.id} value={c.id}>
@@ -243,7 +227,7 @@ export default function BudgetApp() {
       </option>
     ));
   }
-  const movementsTable = (
+  const movementsTable = (items: Movement[] = []) => (
     <div className="table-wrap">
       <table>
         <thead>
@@ -259,10 +243,7 @@ export default function BudgetApp() {
           </tr>
         </thead>
         <tbody>
-          {(section === "Panoramica"
-            ? movements.data?.slice(0, 5)
-            : movements.data
-          )?.map((t) => {
+          {items.map((t) => {
             const income =
               cats.find((c) => c.id === t.category_id)?.kind === "income";
             return (
@@ -324,7 +305,7 @@ export default function BudgetApp() {
           })}
         </tbody>
       </table>
-      {!movements.data?.length && (
+      {!items.length && (
         <Empty
           title="Nessun movimento nel periodo"
           text="Aggiungi un movimento oppure modifica il periodo selezionato."
@@ -419,7 +400,7 @@ export default function BudgetApp() {
               </button>
             )}
           </div>
-          {section !== "Impostazioni" && section !== "Categorie" && (
+          {(section === "Movimenti" || section === "Budget") && (
             <div className="filters">
               <label>
                 Mese
@@ -458,244 +439,73 @@ export default function BudgetApp() {
               <span className="filter-note">Importi in EUR</span>
             </div>
           )}
-          {(error || report.error || movements.error || categories.error) &&
-            !editor && (
-              <p role="alert" className="error">
-                {error ||
-                  report.error?.message ||
-                  movements.error?.message ||
-                  categories.error?.message}
-              </p>
-            )}
+          {(error || queryError) && !editor && (
+            <p role="alert" className="error">
+              {error || queryError?.message}
+            </p>
+          )}
           {notice && (
             <div className="sr-only" role="status">
               {notice}
             </div>
           )}
           {section === "Panoramica" && (
-            <>
-              <div className="stats">
-                <Stat
-                  title="ENTRATE"
-                  value={data?.income || 0}
-                  icon={<ArrowDownLeft size={22} />}
-                  positive
-                />
-                <Stat
-                  title="USCITE"
-                  value={data?.expense || 0}
-                  icon={<ArrowUpRight size={22} />}
-                />
-                <Stat
-                  title="SALDO NETTO"
-                  value={data?.balance || 0}
-                  icon={<Wallet size={22} />}
-                  featured
-                />
-              </div>
-              <div className="charts">
-                <section className="card">
-                  <SectionTitle title="Uscite per categoria" />
-                  {expenseCategories.length ? (
-                    <div className="donut-layout">
-                      <div className="donut">
-                        <ResponsiveContainer width="100%" height={220}>
-                          <PieChart>
-                            <Pie
-                              isAnimationActive={false}
-                              data={expenseCategories}
-                              dataKey="amount"
-                              nameKey="name"
-                              innerRadius={68}
-                              outerRadius={94}
-                              paddingAngle={4}
-                              stroke="none"
-                            >
-                              {expenseCategories.map((c, i) => (
-                                <Cell
-                                  key={c.id}
-                                  fill={palette[i % palette.length]}
-                                />
-                              ))}
-                            </Pie>
-                            <Tooltip
-                              formatter={(v) => money(Number(v))}
-                              contentStyle={{
-                                background: "var(--surface)",
-                                color: "var(--text)",
-                                border: "1px solid var(--border)",
-                                borderRadius: 8,
-                              }}
-                            />
-                          </PieChart>
-                        </ResponsiveContainer>
-                        <div className="donut-center">
-                          <small>Uscite totali</small>
-                          <strong>{money(data?.expense || 0)}</strong>
-                        </div>
-                      </div>
-                      <div className="legend">
-                        {expenseCategories.map((c, i) => (
-                          <div key={c.id}>
-                            <span
-                              style={{
-                                background: palette[i % palette.length],
-                              }}
-                            />
-                            {c.name}
-                            <strong>{money(c.amount)}</strong>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <Empty
-                      title="Nessuna uscita nel periodo"
-                      text="Aggiungi una spesa per visualizzare la distribuzione."
-                    />
-                  )}
-                </section>
-                <section className="card">
-                  <SectionTitle title="Andamento mensile" />
-                  {data?.months.length ? (
-                    <div className="trend">
-                      <ResponsiveContainer width="100%" height={235}>
-                        <BarChart data={data.months} barGap={5}>
-                          <CartesianGrid
-                            vertical={false}
-                            stroke="var(--border)"
-                          />
-                          <XAxis
-                            dataKey="month"
-                            tick={{ fill: "var(--muted)", fontSize: 12 }}
-                            axisLine={false}
-                            tickLine={false}
-                          />
-                          <YAxis
-                            tickFormatter={(v) => `${Number(v) / 100} €`}
-                            tick={{ fill: "var(--muted)", fontSize: 11 }}
-                            axisLine={false}
-                            tickLine={false}
-                          />
-                          <Tooltip
-                            formatter={(v) => money(Number(v))}
-                            contentStyle={{
-                              background: "var(--surface)",
-                              border: "1px solid var(--border)",
-                              borderRadius: 10,
-                            }}
-                          />
-                          <Bar
-                            isAnimationActive={false}
-                            name="Entrate"
-                            dataKey="income"
-                            fill="#398875"
-                            radius={[4, 4, 0, 0]}
-                            maxBarSize={28}
-                          />
-                          <Bar
-                            isAnimationActive={false}
-                            name="Uscite"
-                            dataKey="expense"
-                            fill="#e2a04b"
-                            radius={[4, 4, 0, 0]}
-                            maxBarSize={28}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                      <div className="chart-key">
-                        <span>
-                          <i style={{ background: palette[0] }} />
-                          Entrate
-                        </span>
-                        <span>
-                          <i style={{ background: palette[1] }} />
-                          Uscite
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <Empty
-                      title="Nessun dato nel periodo"
-                      text="Aggiungi movimenti per vedere l’andamento mensile."
-                    />
-                  )}
-                </section>
-              </div>
-            </>
+            <Overview categories={cats} renderMovements={movementsTable} />
           )}
-          {(section === "Panoramica" || section === "Movimenti") && (
+          {section === "Movimenti" && (
             <section className="card movements">
-              <SectionTitle
-                title={
-                  section === "Panoramica"
-                    ? "Ultimi movimenti"
-                    : "I tuoi movimenti"
-                }
-                action={
-                  section === "Panoramica" && (
+              <SectionTitle title="I tuoi movimenti" />
+              <div className="selection-toolbar">
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setSelecting(!selecting);
+                    setSelected([]);
+                  }}
+                >
+                  {selecting ? "Annulla selezione" : "Seleziona movimenti"}
+                </button>
+                {selecting && (
+                  <>
                     <button
-                      className="text-button"
-                      onClick={() => setSection("Movimenti")}
+                      className="secondary"
+                      onClick={() =>
+                        setSelected((movements.data || []).map((t) => t.id))
+                      }
                     >
-                      Vedi tutti →
+                      Seleziona tutti nel periodo
                     </button>
-                  )
-                }
-              />
-              {section === "Movimenti" && (
-                <div className="selection-toolbar">
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      setSelecting(!selecting);
-                      setSelected([]);
-                    }}
-                  >
-                    {selecting ? "Annulla selezione" : "Seleziona movimenti"}
-                  </button>
-                  {selecting && (
-                    <>
-                      <button
-                        className="secondary"
-                        onClick={() =>
-                          setSelected((movements.data || []).map((t) => t.id))
-                        }
-                      >
-                        Seleziona tutti nel periodo
-                      </button>
-                      <button
-                        className="primary"
-                        disabled={
-                          busy || !selected.length || selected.length > 1000
-                        }
-                        onClick={() => {
-                          if (
-                            confirm(
-                              `Eliminare definitivamente ${selected.length} movimenti selezionati?`,
-                            )
+                    <button
+                      className="primary"
+                      disabled={
+                        busy || !selected.length || selected.length > 1000
+                      }
+                      onClick={() => {
+                        if (
+                          confirm(
+                            `Eliminare definitivamente ${selected.length} movimenti selezionati?`,
                           )
-                            void run(async () => {
-                              await write("/transactions/bulk-delete", "POST", {
-                                ids: selected,
-                              });
-                              setSelected([]);
-                              setSelecting(false);
+                        )
+                          void run(async () => {
+                            await write("/transactions/bulk-delete", "POST", {
+                              ids: selected,
                             });
-                        }}
-                      >
-                        Elimina selezionati ({selected.length})
-                      </button>
-                      {selected.length > 1000 && (
-                        <span>
-                          Seleziona al massimo 1.000 movimenti per operazione.
-                        </span>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-              {movementsTable}
+                            setSelected([]);
+                            setSelecting(false);
+                          });
+                      }}
+                    >
+                      Elimina selezionati ({selected.length})
+                    </button>
+                    {selected.length > 1000 && (
+                      <span>
+                        Seleziona al massimo 1.000 movimenti per operazione.
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+              {movementsTable(movements.data)}
             </section>
           )}
           {section === "Budget" && (

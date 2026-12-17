@@ -7,7 +7,7 @@ import {
   Trash2,
   Shapes,
 } from "lucide-react";
-import { money, type Category } from "../../lib/api";
+import type { Category } from "../../lib/api";
 
 export function Brand() {
   return (
@@ -51,29 +51,6 @@ export function Empty({ title, text }: { title: string; text: string }) {
       <strong>{title}</strong>
       <p>{text}</p>
     </div>
-  );
-}
-export function Stat({
-  title,
-  value,
-  icon,
-  positive,
-  featured,
-}: {
-  title: string;
-  value: number;
-  icon: ReactNode;
-  positive?: boolean;
-  featured?: boolean;
-}) {
-  return (
-    <article className={`stat card ${featured ? "featured" : ""}`}>
-      <div>
-        <span>{title}</span>
-        <span className={`stat-icon ${positive ? "income" : ""}`}>{icon}</span>
-      </div>
-      <strong>{money(value)}</strong>
-    </article>
   );
 }
 export function CategoryRow({

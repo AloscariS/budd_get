@@ -1,14 +1,16 @@
 """Budgeting HTTP endpoints; all data belongs to the authenticated user."""
 
 from datetime import date
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.auth.service import current_user
 from app.budgeting.models import Category, MonthlyBudget, Transaction
+from app.budgeting.overview import overview
 from app.budgeting.queries import report
 from app.budgeting.schemas import (
     BudgetInput,
@@ -194,3 +196,31 @@ def dashboard(
     """Return dashboard figures using the movement list's date boundaries."""
     validate_range(start, end)
     return report(db, user.id, start, end)
+
+
+@router.get("/overview")
+def overview_data(
+    start: date | None = None,
+    end: date | None = None,
+    category_ids: Annotated[list[int] | None, Query()] = None,
+    kind: Literal["income", "expense"] | None = None,
+    recurring: bool | None = None,
+    compare: bool = True,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Use the owner's full movement history when both dates are omitted."""
+    if (start is None) != (end is None):
+        raise HTTPException(422, "Indica entrambe le date")
+    if start is not None:
+        validate_range(start, end)
+    return overview(
+        db,
+        user.id,
+        start,
+        end,
+        category_ids=category_ids or [],
+        kind=kind,
+        recurring=recurring,
+        compare=compare,
+    )

@@ -16,8 +16,8 @@ esplicito. I confronti sono sempre per mese intero, anche usando filtri parziali
 Investimenti, AI, Telegram e importazione Excel sono sviluppi futuri.
 
 Al primo accesso di un nuovo account trovi categorie iniziali con emoji e dieci
-movimenti `[Esempio]` tra gennaio e marzo dell’anno corrente. La panoramica apre
-automaticamente questo trimestre. Gli esempi sono modificabili ed eliminabili e
+movimenti `[Esempio]` tra gennaio e marzo dell’anno corrente. Seleziona **Tutto**
+in **Panoramica** per vederli. Gli esempi sono modificabili ed eliminabili e
 non ricompaiono ai login successivi. Gli account esistenti restano invariati.
 In **Movimenti → Seleziona movimenti** puoi selezionare singole righe oppure
 **Seleziona tutti nel periodo**, quindi confermare l’eliminazione multipla.
@@ -131,7 +131,10 @@ Usa proprio `localhost`, non `127.0.0.1`, perché l’origine deve coincidere co
 2. Per una sottocategoria, seleziona un genitore dello stesso tipo.
 3. Premi **Nuovo movimento**, scegli categoria e importo e salva. La data viene
    rilevata quando apri l’inserimento; puoi cambiarla.
-4. Nella **Panoramica**, seleziona mese o intervallo per vedere totali e grafici.
+4. In **Panoramica**, parti dagli ultimi 30 giorni o seleziona **Anno**, **Tutto** o
+   **Personalizzato**. Le frecce scorrono i periodi adiacenti. Puoi usare gli stessi
+   filtri anche nel confronto con il periodo precedente. Per filtrare le
+   ricorrenze, spunta **Movimento ricorrente** quando crei o modifichi un movimento.
 5. In **Budget → Imposta budget**, imposta un obiettivo mensile facoltativo.
 
 Per modificare un movimento, premi la sua descrizione nella tabella. Per eliminare

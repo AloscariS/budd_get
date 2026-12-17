@@ -66,9 +66,18 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page.getByRole("button", { name: "Nuovo movimento" }).click();
   await page.getByLabel("Descrizione").fill("Affitto del mese");
   await page.getByLabel("Importo (€)").fill("700,50");
-  await page
-    .getByLabel("Categoria", { exact: true })
-    .selectOption({ label: "Uscite · Casa / Affitto" });
+  await page.getByLabel("Movimento ricorrente").check();
+  const picker = page.getByRole("combobox", { name: "Categoria", exact: true });
+  await picker.fill("Casa");
+  await expect(
+    page.getByRole("option", { name: "Uscite · Casa", exact: true }),
+  ).toHaveCount(0);
+  await picker.fill("AFFIT");
+  await expect(
+    page.getByRole("option", { name: "Uscite · Casa / Affitto" }),
+  ).toBeVisible();
+  await picker.press("Enter");
+  await expect(picker).toHaveValue("Uscite · Casa / Affitto");
   await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(
@@ -84,6 +93,62 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(page.getByText(/Disponibile:/)).toContainText("299,50");
+  await page.getByRole("button", { name: "Panoramica", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Mese", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("heading", { name: "Andamento per giorno" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Affitto del mese", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Ricorrenza" })
+    .selectOption("false");
+  await expect(
+    page.getByRole("heading", { name: "Andamento per giorno" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Affitto del mese", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Ripristina filtri" }).click();
+  await page.getByRole("button", { name: "Anno", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Andamento per mese" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Periodo precedente" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Andamento per mese" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Affitto del mese", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Tutto", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Affitto del mese", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Periodo precedente" }),
+  ).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Personalizzato", exact: true })
+    .click();
+  await page.getByLabel("Data iniziale", { exact: true }).fill("2026-03-10");
+  await page.getByLabel("Data finale", { exact: true }).fill("2026-03-09");
+  await page.getByRole("button", { name: "Applica periodo" }).click();
+  await expect(page.getByText(/^Scegli un intervallo valido/)).toBeVisible();
+  await page.getByRole("combobox", { name: "Modalità" }).selectOption("month");
+  await page.getByLabel("Mese e anno", { exact: true }).fill("2024-02");
+  await page.getByRole("button", { name: "Applica periodo" }).click();
+  await expect(
+    page.getByText("01/02/2024 – 29/02/2024", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Periodo successivo" }).click();
+  await expect(
+    page.getByText("01/03/2024 – 31/03/2024", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Ripristina filtri" }).click();
   await page.getByRole("button", { name: "Impostazioni", exact: true }).click();
   await page.getByLabel("Tema", { exact: true }).selectOption("dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

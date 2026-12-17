@@ -140,6 +140,74 @@ def report(client):
     return client.get("/api/report?start=2026-12-01&end=2026-12-31").json()
 
 
+def test_new_assignments_require_leaf_categories(client):
+    login(client)
+    parent = category(client)
+    existing = movement(client, parent).json()
+    leaf = category(client, "Affitto", parent)
+    assert movement(client, parent).status_code == 422
+    data = {**existing, "description": "Correzione"}
+    url = f"/api/transactions/{existing['id']}"
+    assert client.put(url, json=data).status_code == 200
+    assert client.put(url, json={**data, "category_id": leaf}).status_code == 200
+    assert client.put(url, json=data).status_code == 422
+
+
+def test_overview_compares_adjacent_dates_with_identical_filters(client):
+    login(client, "bob")
+    foreign = category(client)
+    assert movement(client, foreign).status_code == 200
+    login(client)
+    assert client.get("/api/overview").json()["period"] is None
+    home = category(client)
+    rent = category(client, "Affitto", home)
+    salary = category(client, "Stipendio", kind="income")
+    for day, cat, amount, recurring in [
+        ("2026-10-31", rent, 20, True),
+        ("2026-11-01", rent, 30000, True),
+        ("2026-11-30", rent, 15000, False),
+        ("2026-12-02", rent, 45000, True),
+        ("2026-12-05", salary, 120000, True),
+    ]:
+        response = client.post(
+            "/api/transactions",
+            json={
+                "category_id": cat,
+                "description": "Prova",
+                "amount_cents": amount,
+                "date": day,
+                "recurring": recurring,
+            },
+        )
+        assert response.status_code == 200, response.text
+
+    url = "/api/overview?start=2026-12-01&end=2026-12-30"
+    result = client.get(url).json()
+    assert result["current"]["balance"] == 75000
+    assert result["current"]["savings_rate"] == 62.5
+    assert result["current"]["daily_expense"] == 1500
+    assert result["current"]["monthly_expense"] == 46500
+    assert result["previous_period"] == {"start": "2026-11-01", "end": "2026-11-30"}
+    assert result["previous"]["expense"] == 45000
+    assert len(result["series"]) == 30
+    assert result["series"][1]["balance"] == -45000
+
+    result = client.get(
+        f"{url}&kind=expense&recurring=true&category_ids={home}&category_ids={rent}"
+    ).json()
+    assert result["current"]["income"] == 0
+    assert result["current"]["savings_rate"] is None
+    assert result["previous"]["expense"] == 30000
+    assert result["categories"] == [{"id": home, "name": "Casa", "amount": 45000}]
+    assert len(result["movements"]) == 1
+    assert client.get("/api/overview").json()["period"] == {
+        "start": "2026-10-31",
+        "end": "2026-12-05",
+    }
+    assert client.get("/api/overview?start=2026-12-01").status_code == 422
+    assert client.get("/api/overview?start=2026-12-02&end=2026-12-01").status_code == 422
+
+
 def test_authentication_csrf_logout_and_theme(client):
     assert client.get("/api/categories").status_code == 401
     login(client)

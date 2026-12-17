@@ -24,6 +24,7 @@ class TransactionInput(BaseModel):
     description: str = Field(min_length=1, max_length=200)
     amount_cents: int = Field(gt=0, le=999999999999, strict=True)
     date: date
+    recurring: bool = False
 
 
 class TransactionView(TransactionInput):

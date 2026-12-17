@@ -1,5 +1,6 @@
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import CategoryFields from "./CategoryFields";
+import MovementCategoryPicker from "./MovementCategoryPicker";
 import { X } from "lucide-react";
 import { today, type Category, type Movement } from "../../lib/api";
 export type Editor =
@@ -49,7 +50,7 @@ export default function EntryEditor({
       if (event.key !== "Tab" || !element) return;
       const items = [
         ...element.querySelectorAll<HTMLElement>(
-          "button:not(:disabled), input, select",
+          "button:not(:disabled), input:not([type=hidden]), select",
         ),
       ];
       const first = items[0],
@@ -144,23 +145,22 @@ export default function EntryEditor({
                   />
                 </label>
               </div>
-              <label>
-                Categoria
-                <select
-                  name="category"
-                  aria-label="Categoria"
-                  defaultValue={editor.value?.category_id || ""}
-                  required
-                >
-                  <option value="" disabled>
-                    Scegli una categoria
-                  </option>
-                  {options()}
-                </select>
-              </label>
+              <MovementCategoryPicker
+                categories={cats}
+                initialId={editor.value?.category_id}
+                label={label}
+              />
               {!cats.length && (
                 <p>Crea prima una categoria nella sezione Categorie.</p>
               )}
+              <label className="check-inline">
+                <input
+                  type="checkbox"
+                  name="recurring"
+                  defaultChecked={editor.value?.recurring}
+                />
+                Movimento ricorrente
+              </label>
             </>
           )}
           {editor.type === "category" && (

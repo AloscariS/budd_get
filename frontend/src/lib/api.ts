@@ -12,6 +12,7 @@ export type Movement = {
   category_id: number;
   amount_cents: number;
   date: string;
+  recurring: boolean;
 };
 export type Account = {
   example_year?: number | null;
