@@ -1,12 +1,6 @@
 import type { ReactNode } from "react";
 import { categoryName } from "./categoryNames";
-import {
-  ChartNoAxesCombined,
-  Plus,
-  Pencil,
-  Trash2,
-  Shapes,
-} from "lucide-react";
+import { ChartNoAxesCombined, Plus, Trash2, Shapes } from "lucide-react";
 import type { Category } from "../../lib/api";
 
 export function Brand() {
@@ -66,7 +60,9 @@ export function CategoryRow({
 }) {
   const { emoji, name } = categoryName(category.name);
   return (
-    <div className="category-row">
+    <div
+      className={`category-row${category.system ? "" : " category-editable"}`}
+    >
       <span className="category-emoji" aria-hidden="true">
         {emoji || <Shapes size={18} />}
       </span>
@@ -75,6 +71,12 @@ export function CategoryRow({
         <small>Di sistema</small>
       ) : (
         <>
+          <button
+            type="button"
+            className="category-edit"
+            aria-label={`Modifica ${name}`}
+            onClick={() => edit(category)}
+          />
           <div className="category-actions">
             {add && (
               <button
@@ -86,14 +88,6 @@ export function CategoryRow({
                 <Plus size={17} />
               </button>
             )}
-            <button
-              className="icon-button"
-              onClick={() => edit(category)}
-              aria-label={`Modifica ${name}`}
-              title="Modifica"
-            >
-              <Pencil size={16} />
-            </button>
             <button
               className="icon-button danger-action"
               aria-label={`Elimina categoria ${name}`}

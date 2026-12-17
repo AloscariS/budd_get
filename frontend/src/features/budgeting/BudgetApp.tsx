@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import Categories from "./Categories";
 import EntryEditor, { type Editor } from "./EntryEditor";
 import Overview from "./Overview";
+import MovementFilters, { useMovementFilters } from "./MovementFilters";
+import type { Period } from "./overviewPeriods";
 import { Brand, Empty, SectionTitle } from "./components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -15,6 +17,7 @@ import {
   List,
   LogOut,
   Plus,
+  SquareCheck,
   Settings,
   Shapes,
   Target,
@@ -51,10 +54,6 @@ export default function BudgetApp() {
   const [selected, setSelected] = useState<number[]>([]);
   const [month, setMonth] = useState(today().slice(0, 7));
   const [range, setRange] = useState(monthRange(month));
-  useEffect(() => {
-    setSelected([]);
-    setSelecting(false);
-  }, [section, range.start, range.end]);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,18 +64,34 @@ export default function BudgetApp() {
     queryFn: () => api<Category[]>("/categories"),
     enabled: !!user,
   });
+  const cats = categories.data || [];
+  const movementFilters = useMovementFilters(cats);
+  const movementParams = movementFilters.params.toString();
+  useEffect(() => {
+    setSelected([]);
+    setSelecting(false);
+  }, [section, movementParams]);
   const movements = useQuery({
-    queryKey: ["movements", range],
-    queryFn: () =>
-      api<Movement[]>(`/transactions?start=${range.start}&end=${range.end}`),
+    queryKey: ["movements", movementParams],
+    queryFn: () => api<Movement[]>(`/transactions?${movementParams}`),
     enabled: !!user && section === "Movimenti",
+  });
+  const movementBounds = useQuery({
+    queryKey: ["movement-bounds"],
+    queryFn: () => api<Period | null>("/transactions/bounds"),
+    enabled:
+      !!user &&
+      section === "Movimenti" &&
+      movementFilters.selection.preset === "all",
   });
   const report = useQuery({
     queryKey: ["report", range],
     queryFn: () => api<Report>(`/report?start=${range.start}&end=${range.end}`),
     enabled: !!user && section === "Budget",
   });
-  const cats = categories.data || [];
+  const visibleSelected = selected.filter((id) =>
+    movements.data?.some((item) => item.id === id),
+  );
   const label = (id: number) => {
     const c = cats.find((c) => c.id === id);
     const p = cats.find((p) => p.id === c?.parent_id);
@@ -216,7 +231,7 @@ export default function BudgetApp() {
   const data = report.data;
   const queryError =
     (section === "Movimenti"
-      ? movements.error
+      ? movements.error || movementBounds.error
       : section === "Budget"
         ? report.error
         : null) || categories.error;
@@ -400,7 +415,7 @@ export default function BudgetApp() {
               </button>
             )}
           </div>
-          {(section === "Movimenti" || section === "Budget") && (
+          {section === "Budget" && (
             <div className="filters">
               <label>
                 Mese
@@ -453,20 +468,35 @@ export default function BudgetApp() {
             <Overview categories={cats} renderMovements={movementsTable} />
           )}
           {section === "Movimenti" && (
-            <section className="card movements">
-              <SectionTitle title="I tuoi movimenti" />
-              <div className="selection-toolbar">
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    setSelecting(!selecting);
-                    setSelected([]);
-                  }}
-                >
-                  {selecting ? "Annulla selezione" : "Seleziona movimenti"}
-                </button>
+            <>
+              <MovementFilters
+                categories={cats}
+                filters={movementFilters}
+                bounds={movementBounds.data}
+              />
+              <section className="card movements">
+                <SectionTitle
+                  title="I tuoi movimenti"
+                  action={
+                    <button
+                      type="button"
+                      className="icon-button selection-toggle"
+                      aria-label="Seleziona movimenti"
+                      aria-pressed={selecting}
+                      title={
+                        selecting ? "Annulla selezione" : "Seleziona movimenti"
+                      }
+                      onClick={() => {
+                        setSelecting(!selecting);
+                        setSelected([]);
+                      }}
+                    >
+                      <SquareCheck size={21} />
+                    </button>
+                  }
+                />
                 {selecting && (
-                  <>
+                  <div className="selection-toolbar">
                     <button
                       className="secondary"
                       onClick={() =>
@@ -478,35 +508,43 @@ export default function BudgetApp() {
                     <button
                       className="primary"
                       disabled={
-                        busy || !selected.length || selected.length > 1000
+                        busy ||
+                        !visibleSelected.length ||
+                        visibleSelected.length > 1000
                       }
                       onClick={() => {
                         if (
                           confirm(
-                            `Eliminare definitivamente ${selected.length} movimenti selezionati?`,
+                            `Eliminare definitivamente ${visibleSelected.length} movimenti selezionati?`,
                           )
                         )
                           void run(async () => {
                             await write("/transactions/bulk-delete", "POST", {
-                              ids: selected,
+                              ids: visibleSelected,
                             });
                             setSelected([]);
                             setSelecting(false);
                           });
                       }}
                     >
-                      Elimina selezionati ({selected.length})
+                      Elimina selezionati ({visibleSelected.length})
                     </button>
-                    {selected.length > 1000 && (
+                    {visibleSelected.length > 1000 && (
                       <span>
                         Seleziona al massimo 1.000 movimenti per operazione.
                       </span>
                     )}
-                  </>
+                  </div>
                 )}
-              </div>
-              {movementsTable(movements.data)}
-            </section>
+                {movements.isPending ? (
+                  <p className="selection-toolbar" role="status">
+                    Caricamento dei movimenti…
+                  </p>
+                ) : (
+                  movements.data && movementsTable(movements.data)
+                )}
+              </section>
+            </>
           )}
           {section === "Budget" && (
             <section className="card">

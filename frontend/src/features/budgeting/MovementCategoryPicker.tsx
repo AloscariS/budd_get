@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { Category } from "../../lib/api";
+import { useDismissible } from "./useDismissible";
 
 const searchText = (value: string) =>
   value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("it");
@@ -16,10 +17,12 @@ export default function MovementCategoryPicker({
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(initialId);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(-1);
+  useDismissible(open, panel, input, () => setOpen(false));
   const parents = new Set(categories.map((category) => category.parent_id));
   const options = categories.filter((category) => !parents.has(category.id));
   const path = (category: Category) =>
@@ -56,7 +59,7 @@ export default function MovementCategoryPicker({
   }
 
   return (
-    <div className="movement-category-picker">
+    <div className="movement-category-picker" ref={panel}>
       <label htmlFor={id}>Categoria</label>
       <div className="movement-category-input">
         <input
@@ -81,10 +84,6 @@ export default function MovementCategoryPicker({
           }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
-            if (event.key === "Escape" && open) {
-              event.stopPropagation();
-              setOpen(false);
-            }
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
               if (!open) {

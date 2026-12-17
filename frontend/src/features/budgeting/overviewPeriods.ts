@@ -6,7 +6,7 @@ export type Selection = {
   preset: Preset;
   period: Period;
   calendarMonth?: boolean;
-  yearOffset?: number;
+  offset?: number;
 };
 
 function isoDate(value: Date) {
@@ -38,12 +38,18 @@ export function validPeriod(period: Period) {
   );
 }
 
-export function presetPeriod(preset: "month" | "year", yearOffset = 0): Period {
-  const end = today();
-  if (preset === "month") return { start: shiftDays(end, -29), end };
+export function presetPeriod(
+  preset: "month" | "year",
+  offset = 0,
+  anchor = today(),
+): Period {
+  const months = preset === "month" ? 1 : 12;
+  const start = shiftMonths(anchor, (offset - 1) * months);
+  const end = shiftMonths(anchor, offset * months);
+  // The current window includes both anniversary dates. Adjacent windows share neither boundary.
   return {
-    start: shiftDays(shiftMonths(end, (yearOffset - 1) * 12), 1),
-    end: shiftMonths(end, yearOffset * 12),
+    start: offset > 0 ? shiftDays(start, 1) : start,
+    end: offset < 0 ? shiftDays(end, -1) : end,
   };
 }
 
@@ -64,8 +70,8 @@ export function adjacentPeriod(
   const { period, calendarMonth, preset } = selection;
   if (calendarMonth)
     return calendarPeriod(shiftMonths(period.start, direction).slice(0, 7));
-  if (preset === "year")
-    return presetPeriod("year", (selection.yearOffset ?? 0) + direction);
+  if (preset === "year" || preset === "month")
+    return presetPeriod(preset, (selection.offset ?? 0) + direction);
   const days =
     (Date.parse(period.end) - Date.parse(period.start)) / 86_400_000 + 1;
   return {

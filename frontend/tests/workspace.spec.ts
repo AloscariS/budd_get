@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 test("account, categories, movements, optional budgets and persistent theme", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date("2026-12-17T12:00:00Z"));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "budd_get" })).toBeVisible();
   await page.screenshot({ path: "../docs/login-preview.png", fullPage: true });
@@ -16,12 +17,16 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await expect(
     page.getByRole("button", { name: "Espandi navigazione" }),
   ).toHaveAttribute("aria-expanded", "false");
-  await page.getByRole("button", { name: "Categorie", exact: true }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Categorie", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Categorie", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Espandi navigazione" }).click();
   await page.getByRole("button", { name: "Nuova categoria" }).click();
+  await expect(page.getByLabel("Ordine")).toHaveCount(0);
   await page.getByLabel("Nome", { exact: true }).fill("Casa");
   await page.getByRole("button", { name: "Scegli emoji" }).click();
   await page.getByRole("button", { name: "Emoji Casa", exact: true }).click();
@@ -94,6 +99,22 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(page.getByText(/Disponibile:/)).toContainText("299,50");
   await page.getByRole("button", { name: "Panoramica", exact: true }).click();
+  const filters = page.getByRole("region", { name: "Periodo e filtri" });
+  const categoryFilter = filters.getByRole("button", { name: "Categorie" });
+  const comparison = page.getByRole("region", { name: "Confronto temporale" });
+  await expect(filters.getByText("17/11/2026 – 17/12/2026")).toBeVisible();
+  await expect(comparison.getByText("17/10/2026 – 16/11/2026")).toBeVisible();
+  await categoryFilter.click();
+  await expect(categoryFilter).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(categoryFilter).toHaveAttribute("aria-expanded", "false");
+  await categoryFilter.click();
+  await page.getByRole("heading", { name: "Panoramica" }).click();
+  await expect(categoryFilter).toHaveAttribute("aria-expanded", "false");
+  const bars = page.getByRole("button", { name: "Barre di entrate e uscite" });
+  await bars.click();
+  await expect(bars).toHaveAttribute("aria-pressed", "false");
+  await bars.click();
   await expect(
     page.getByRole("button", { name: "Mese", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -142,11 +163,11 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page.getByLabel("Mese e anno", { exact: true }).fill("2024-02");
   await page.getByRole("button", { name: "Applica periodo" }).click();
   await expect(
-    page.getByText("01/02/2024 – 29/02/2024", { exact: true }),
+    filters.getByText("01/02/2024 – 29/02/2024", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Periodo successivo" }).click();
   await expect(
-    page.getByText("01/03/2024 – 31/03/2024", { exact: true }),
+    filters.getByText("01/03/2024 – 31/03/2024", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Ripristina filtri" }).click();
   await page.getByRole("button", { name: "Impostazioni", exact: true }).click();
@@ -216,6 +237,17 @@ test("account, categories, movements, optional budgets and persistent theme", as
   ).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Movimenti", exact: true }).click();
+  const movementRow = page.getByRole("button", {
+    name: "Affitto del mese",
+    exact: true,
+  });
+  await expect(movementRow).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Tipo di movimento" })
+    .selectOption("income");
+  await expect(page.getByText("Nessun movimento nel periodo")).toBeVisible();
+  await page.getByRole("button", { name: "Ripristina filtri" }).click();
+  await expect(movementRow).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Seleziona tutti nel periodo" }),
   ).not.toBeVisible();

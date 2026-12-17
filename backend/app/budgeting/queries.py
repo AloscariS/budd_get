@@ -2,9 +2,41 @@
 
 from calendar import monthrange
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from app.budgeting.models import Category, MonthlyBudget, Transaction
+
+
+def movement_bounds(db, user_id):
+    """Return the owner's first and last movement dates, if present."""
+    return db.execute(
+        select(func.min(Transaction.date), func.max(Transaction.date)).where(
+            Transaction.user_id == user_id
+        )
+    ).one()
+
+
+def filtered_movements(user_id, start, end, *, category_ids, kind, recurring):
+    """Build the same owned movement query for the list and the overview."""
+    statement = (
+        select(Transaction)
+        .join(Category, Transaction.category_id == Category.id)
+        .where(
+            Transaction.user_id == user_id,
+            Category.user_id == user_id,
+        )
+    )
+    if start is not None:
+        statement = statement.where(Transaction.date.between(start, end))
+    if category_ids:
+        statement = statement.where(
+            or_(Category.id.in_(category_ids), Category.parent_id.in_(category_ids))
+        )
+    if kind is not None:
+        statement = statement.where(Category.kind == kind)
+    if recurring is not None:
+        statement = statement.where(Transaction.recurring == recurring)
+    return statement.order_by(Transaction.date.desc(), Transaction.id.desc())
 
 
 def report(db, user_id, start, end):

@@ -131,9 +131,10 @@ Usa proprio `localhost`, non `127.0.0.1`, perché l’origine deve coincidere co
 2. Per una sottocategoria, seleziona un genitore dello stesso tipo.
 3. Premi **Nuovo movimento**, scegli categoria e importo e salva. La data viene
    rilevata quando apri l’inserimento; puoi cambiarla.
-4. In **Panoramica**, parti dagli ultimi 30 giorni o seleziona **Anno**, **Tutto** o
-   **Personalizzato**. Le frecce scorrono i periodi adiacenti. Puoi usare gli stessi
-   filtri anche nel confronto con il periodo precedente. Per filtrare le
+4. In **Panoramica** e **Movimenti**, il filtro **Mese** parte dalla stessa data
+   del mese precedente. Puoi selezionare **Anno**, **Tutto** o **Personalizzato**.
+   Le frecce scorrono i periodi adiacenti. Il confronto nella **Panoramica** usa
+   gli stessi filtri e termina il giorno prima del periodo selezionato. Per filtrare le
    ricorrenze, spunta **Movimento ricorrente** quando crei o modifichi un movimento.
 5. In **Budget → Imposta budget**, imposta un obiettivo mensile facoltativo.
 

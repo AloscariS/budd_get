@@ -1,11 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { ChartColumn, ChartLine, CalendarRange } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ChevronLeft,
-  ChevronRight,
-  RotateCcw,
-  SlidersHorizontal,
-} from "lucide-react";
 import {
   Bar,
   CartesianGrid,
@@ -20,17 +15,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { api, money, today, type Category, type Movement } from "../../lib/api";
+import { api, money, type Category, type Movement } from "../../lib/api";
 import { Empty, SectionTitle } from "./components";
+import MovementFilters, { useMovementFilters } from "./MovementFilters";
 import {
   adjacentPeriod,
-  calendarPeriod,
   periodLabel,
-  presetPeriod,
   validPeriod,
   type Period,
-  type Preset,
-  type Selection,
 } from "./overviewPeriods";
 
 type Summary = {
@@ -52,12 +44,6 @@ type OverviewData = {
   movements: Movement[];
 };
 
-const presets = {
-  month: "Mese",
-  year: "Anno",
-  all: "Tutto",
-  custom: "Personalizzato",
-} as const;
 const palette = [
   "#398875",
   "#e2a04b",
@@ -110,90 +96,9 @@ function delta(
   return `${sign}${absolute} · ${relative}`;
 }
 
-function CustomPeriod({
-  selection,
-  apply,
-}: {
-  selection: Selection;
-  apply: (period: Period, calendarMonth: boolean) => void;
-}) {
-  const [mode, setMode] = useState(selection.calendarMonth ? "month" : "range");
-  const [error, setError] = useState("");
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const period =
-      mode === "month"
-        ? calendarPeriod(String(form.get("month")))
-        : { start: String(form.get("start")), end: String(form.get("end")) };
-    if (!validPeriod(period)) {
-      setError(
-        "Scegli un intervallo valido con la data iniziale prima o uguale a quella finale.",
-      );
-      return;
-    }
-    setError("");
-    apply(period, mode === "month");
-  }
-  return (
-    <form
-      className="overview-fields"
-      onSubmit={submit}
-      onChange={() => setError("")}
-    >
-      <label>
-        Modalità
-        <select value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="range">Intervallo di date</option>
-          <option value="month">Mese e anno</option>
-        </select>
-      </label>
-      {mode === "month" ? (
-        <label>
-          Mese e anno
-          <input
-            type="month"
-            name="month"
-            required
-            max="9999-12"
-            defaultValue={selection.period.end.slice(0, 7)}
-          />
-        </label>
-      ) : (
-        <>
-          <label>
-            Data iniziale
-            <input
-              type="date"
-              name="start"
-              required
-              max="9999-12-31"
-              defaultValue={selection.period.start}
-            />
-          </label>
-          <label>
-            Data finale
-            <input
-              type="date"
-              name="end"
-              required
-              max="9999-12-31"
-              defaultValue={selection.period.end}
-            />
-          </label>
-        </>
-      )}
-      <button className="secondary">Applica periodo</button>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-    </form>
-  );
-}
-
 function OverviewCharts({ data }: { data: OverviewData }) {
+  const [bars, setBars] = useState(true);
+  const [line, setLine] = useState(true);
   const granularity = data.granularity;
   const unit = {
     day: "giorno",
@@ -219,6 +124,36 @@ function OverviewCharts({ data }: { data: OverviewData }) {
           title={
             granularity ? `Andamento per ${unit[granularity]}` : "Andamento"
           }
+          action={
+            <div
+              className="chart-controls"
+              role="group"
+              aria-label="Tipo di grafico"
+            >
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Barre di entrate e uscite"
+                title="Barre di entrate e uscite"
+                aria-pressed={bars}
+                disabled={bars && !line}
+                onClick={() => setBars(!bars)}
+              >
+                <ChartColumn size={18} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Linea del risparmio netto"
+                title="Linea del risparmio netto"
+                aria-pressed={line}
+                disabled={line && !bars}
+                onClick={() => setLine(!line)}
+              >
+                <ChartLine size={18} />
+              </button>
+            </div>
+          }
         />
         {data.movements.length ? (
           <div className="trend">
@@ -242,29 +177,35 @@ function OverviewCharts({ data }: { data: OverviewData }) {
                   contentStyle={tooltip}
                 />
                 <Legend />
-                <Bar
-                  dataKey="income"
-                  name="Entrate"
-                  fill={palette[0]}
-                  maxBarSize={24}
-                  isAnimationActive={false}
-                />
-                <Bar
-                  dataKey="expense"
-                  name="Uscite"
-                  fill={palette[1]}
-                  maxBarSize={24}
-                  isAnimationActive={false}
-                />
-                <Line
-                  type="linear"
-                  dataKey="balance"
-                  name="Risparmio netto"
-                  stroke="var(--text)"
-                  strokeWidth={2}
-                  dot={{ r: 2 }}
-                  isAnimationActive={false}
-                />
+                {bars && (
+                  <Bar
+                    dataKey="income"
+                    name="Entrate"
+                    fill={palette[0]}
+                    maxBarSize={24}
+                    isAnimationActive={false}
+                  />
+                )}
+                {bars && (
+                  <Bar
+                    dataKey="expense"
+                    name="Uscite"
+                    fill={palette[1]}
+                    maxBarSize={24}
+                    isAnimationActive={false}
+                  />
+                )}
+                {line && (
+                  <Line
+                    type="linear"
+                    dataKey="balance"
+                    name="Risparmio netto"
+                    stroke="var(--text)"
+                    strokeWidth={2}
+                    dot={{ r: 2 }}
+                    isAnimationActive={false}
+                  />
+                )}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -329,185 +270,33 @@ export default function Overview({
   categories: Category[];
   renderMovements: (items: Movement[]) => ReactNode;
 }) {
-  const [selection, setSelection] = useState<Selection>(() => ({
-    preset: "month",
-    period: presetPeriod("month"),
-  }));
-  const [categoryIds, setCategoryIds] = useState<number[]>([]);
-  const [kind, setKind] = useState("");
-  const [recurring, setRecurring] = useState("");
+  const filters = useMovementFilters(categories);
+  const { selection, params } = filters;
   const [compare, setCompare] = useState(true);
-  const [editing, setEditing] = useState(false);
-  const validIds = categoryIds.filter((id) =>
-    categories.some((c) => c.id === id),
-  );
-  const { preset, period } = selection;
-  const params = new URLSearchParams(preset === "all" ? {} : period);
-  if (kind) params.set("kind", kind);
-  if (recurring) params.set("recurring", recurring);
-  for (const id of validIds) params.append("category_ids", String(id));
   params.set("compare", String(compare));
+  const previous = adjacentPeriod(selection, -1);
+  if (compare && selection.preset !== "all" && validPeriod(previous)) {
+    params.set("comparison_start", previous.start);
+  }
   const query = useQuery({
     queryKey: ["overview", params.toString()],
     queryFn: () => api<OverviewData>(`/overview?${params}`),
   });
   const data = query.data;
-  const displayedPeriod = preset === "all" ? data?.period : period;
-  const before = adjacentPeriod(selection, -1);
-  const after = adjacentPeriod(selection, 1);
-  const heading = displayedPeriod
-    ? periodLabel(displayedPeriod)
-    : query.isPending
-      ? "Caricamento periodo…"
-      : "Nessun periodo disponibile";
-  function selectPreset(next: Preset) {
-    if (next === "custom") {
-      setEditing(!editing);
-      return;
-    }
-    setEditing(false);
-    setSelection({
-      preset: next,
-      period: next === "all" ? period : presetPeriod(next),
-    });
-  }
-  function reset() {
-    setCategoryIds([]);
-    setKind("");
-    setRecurring("");
-    setCompare(true);
-    selectPreset("month");
-  }
   return (
     <>
-      <section className="card overview-controls" aria-label="Periodo e filtri">
-        <div className="overview-toolbar">
-          <div
-            className="overview-presets"
-            aria-label="Periodi rapidi"
-            role="group"
-          >
-            {(Object.keys(presets) as Preset[]).map((option) => (
-              <button
-                type="button"
-                className="secondary"
-                key={option}
-                aria-pressed={preset === option}
-                aria-expanded={option === "custom" ? editing : undefined}
-                onClick={() => selectPreset(option)}
-              >
-                {presets[option]}
-              </button>
-            ))}
-          </div>
-          <div className="overview-dates">
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Periodo precedente"
-              disabled={preset === "all" || !validPeriod(before)}
-              onClick={() =>
-                setSelection({
-                  ...selection,
-                  period: before,
-                  yearOffset: (selection.yearOffset ?? 0) - 1,
-                })
-              }
-            >
-              <ChevronLeft size={20} />
-            </button>
-            <strong aria-live="polite">{heading}</strong>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Periodo successivo"
-              disabled={preset === "all" || !validPeriod(after)}
-              onClick={() =>
-                setSelection({
-                  ...selection,
-                  period: after,
-                  yearOffset: (selection.yearOffset ?? 0) + 1,
-                })
-              }
-            >
-              <ChevronRight size={20} />
-            </button>
-          </div>
-        </div>
-        {editing && (
-          <CustomPeriod
-            key={heading}
-            selection={{ ...selection, period: displayedPeriod || period }}
-            apply={(period, calendarMonth) => {
-              setSelection({ preset: "custom", period, calendarMonth });
-              setEditing(false);
-            }}
-          />
-        )}
-        <div className="overview-fields">
-          <details className="overview-category-filter">
-            <summary>
-              <SlidersHorizontal size={15} /> Categorie
-              {validIds.length > 0 && ` (${validIds.length})`}
-            </summary>
-            <div className="card overview-category-options">
-              {categories
-                .filter((c) => !c.parent_id)
-                .map((root) => (
-                  <div key={root.id}>
-                    {[
-                      root,
-                      ...categories.filter((c) => c.parent_id === root.id),
-                    ].map((category) => (
-                      <label
-                        className={`check-inline ${category.parent_id ? "overview-child-option" : ""}`}
-                        key={category.id}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={validIds.includes(category.id)}
-                          onChange={(e) =>
-                            setCategoryIds(
-                              e.target.checked
-                                ? [...validIds, category.id]
-                                : validIds.filter((id) => id !== category.id),
-                            )
-                          }
-                        />
-                        {category.name}
-                      </label>
-                    ))}
-                  </div>
-                ))}
-              {!categories.length && <p>Nessuna categoria disponibile.</p>}
-            </div>
-          </details>
-          <label>
-            Tipo di movimento
-            <select value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="">Tutti</option>
-              <option value="income">Entrate</option>
-              <option value="expense">Uscite</option>
-            </select>
-          </label>
-          <label>
-            Ricorrenza
-            <select
-              value={recurring}
-              onChange={(e) => setRecurring(e.target.value)}
-            >
-              <option value="">Tutti</option>
-              <option value="true">Ricorrenti</option>
-              <option value="false">Non ricorrenti</option>
-            </select>
-          </label>
-          <button type="button" className="secondary" onClick={reset}>
-            <RotateCcw size={15} /> Ripristina filtri
-          </button>
-        </div>
-      </section>
-      <div className="overview-compare">
-        <label className="check-inline">
+      <MovementFilters
+        categories={categories}
+        filters={filters}
+        bounds={data?.period}
+        resetExtra={() => setCompare(true)}
+      />
+      <section
+        className="card overview-compare"
+        aria-label="Confronto temporale"
+      >
+        <label className="check-inline comparison-toggle">
+          <CalendarRange size={17} aria-hidden="true" />
           <input
             type="checkbox"
             checked={compare}
@@ -515,10 +304,19 @@ export default function Overview({
           />{" "}
           Confronta con il periodo precedente
         </label>
-        {data?.previous_period && (
-          <span>{periodLabel(data.previous_period)}</span>
+        {data?.period && data.previous_period && (
+          <dl className="comparison-periods">
+            <div>
+              <dt>Periodo selezionato</dt>
+              <dd>{periodLabel(data.period)}</dd>
+            </div>
+            <div>
+              <dt>Periodo precedente</dt>
+              <dd>{periodLabel(data.previous_period)}</dd>
+            </div>
+          </dl>
         )}
-      </div>
+      </section>
       {query.isPending && <p role="status">Caricamento delle statistiche…</p>}
       {query.error && (
         <p role="alert" className="error">

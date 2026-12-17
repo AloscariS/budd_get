@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Smile } from "lucide-react";
 import type { Category } from "../../lib/api";
+import { useDismissible } from "./useDismissible";
 import { categoryName } from "./categoryNames";
 
 const emojis = [
@@ -44,6 +45,9 @@ export default function CategoryFields({
   const initial = categoryName(value?.name || "");
   const [emoji, setEmoji] = useState(initial.emoji);
   const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useDismissible(open, panel, trigger, () => setOpen(false));
   const [kind, setKind] = useState(value?.kind || parent?.kind || initialKind);
   const [parentId, setParentId] = useState(
     String(value?.parent_id || parent?.id || ""),
@@ -55,6 +59,7 @@ export default function CategoryFields({
         <button
           type="button"
           className="emoji-trigger"
+          ref={trigger}
           aria-label="Scegli emoji"
           aria-expanded={open}
           aria-controls="emoji-picker"
@@ -79,6 +84,7 @@ export default function CategoryFields({
       {open && (
         <div
           id="emoji-picker"
+          ref={panel}
           className="emoji-picker"
           role="group"
           aria-label="Emoji della categoria"
@@ -140,23 +146,31 @@ export default function CategoryFields({
             <option value="income">Entrata</option>
           </select>
         </label>
-        <label>
-          Ordine
+        {value ? (
+          <label>
+            Ordine
+            <input
+              name="position"
+              type="number"
+              min="0"
+              defaultValue={value.position}
+              required
+            />
+          </label>
+        ) : (
           <input
+            type="hidden"
             name="position"
-            type="number"
-            min="0"
-            defaultValue={
-              value?.position ??
-              cats.filter(
-                (c) =>
-                  c.kind === kind &&
-                  (c.parent_id || null) === (Number(parentId) || null),
-              ).length
-            }
-            required
+            value={cats.reduce(
+              (position, category) =>
+                category.kind === kind &&
+                category.parent_id === (Number(parentId) || null)
+                  ? Math.max(position, category.position + 1)
+                  : position,
+              0,
+            )}
           />
-        </label>
+        )}
       </div>
       <label>
         Categoria principale

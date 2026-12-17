@@ -3,14 +3,15 @@
 from calendar import monthrange
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
-from app.budgeting.models import Category, Transaction
+from app.budgeting.models import Category
+from app.budgeting.queries import filtered_movements, movement_bounds
 from app.budgeting.schemas import TransactionView
 
 
 def _granularity(days):
-    if days <= 31:
+    if days <= 32:
         return "day"
     if days <= 120:
         return "week"
@@ -65,7 +66,9 @@ def _summary(totals, start, end):
     }
 
 
-def overview(db, user_id, start, end, *, category_ids, kind, recurring, compare):
+def overview(
+    db, user_id, start, end, *, category_ids, kind, recurring, compare, comparison_start=None
+):
     """Return statistics and recent movements for one owner.
 
     Args:
@@ -76,16 +79,14 @@ def overview(db, user_id, start, end, *, category_ids, kind, recurring, compare)
         category_ids: Category IDs, including selected parents' children.
         kind: Optional income or expense filter.
         recurring: Optional recurrence filter.
-        compare: Include the preceding interval of equal duration.
+        compare: Include the preceding interval.
+        comparison_start: Optional start of a calendar-aligned comparison.
 
     Returns:
         Filtered totals, time series, expense distribution, and recent movements.
     """
-    owned = Transaction.user_id == user_id
     if start is None:
-        start, end = db.execute(
-            select(func.min(Transaction.date), func.max(Transaction.date)).where(owned)
-        ).one()
+        start, end = movement_bounds(db, user_id)
     if start is None:
         return {
             "period": None,
@@ -99,26 +100,22 @@ def overview(db, user_id, start, end, *, category_ids, kind, recurring, compare)
         }
 
     days = (end - start).days + 1
-    previous_start = (
-        date.fromordinal(start.toordinal() - days) if compare and start.toordinal() > days else None
-    )
+    previous_start = None
+    if compare:
+        previous_start = comparison_start
+        if previous_start is None and start.toordinal() > days:
+            previous_start = date.fromordinal(start.toordinal() - days)
     previous_end = date.fromordinal(start.toordinal() - 1) if previous_start else None
     categories = {c.id: c for c in db.scalars(select(Category).where(Category.user_id == user_id))}
     selected = set(category_ids)
-    allowed = [
-        c.id
-        for c in categories.values()
-        if (kind is None or c.kind == kind)
-        and (not selected or c.id in selected or c.parent_id in selected)
-    ]
-    movements = select(Transaction).where(
-        owned,
-        Transaction.date.between(previous_start or start, end),
-        Transaction.category_id.in_(allowed),
+    movements = filtered_movements(
+        user_id,
+        previous_start or start,
+        end,
+        category_ids=selected,
+        kind=kind,
+        recurring=recurring,
     )
-    if recurring is not None:
-        movements = movements.where(Transaction.recurring == recurring)
-    movements = movements.order_by(Transaction.date.desc(), Transaction.id.desc())
 
     granularity = _granularity(days)
     series = _series(start, end, granularity)

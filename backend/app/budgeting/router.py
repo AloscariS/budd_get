@@ -11,7 +11,7 @@ from app.auth.models import User
 from app.auth.service import current_user
 from app.budgeting.models import Category, MonthlyBudget, Transaction
 from app.budgeting.overview import overview
-from app.budgeting.queries import report
+from app.budgeting.queries import filtered_movements, movement_bounds, report
 from app.budgeting.schemas import (
     BudgetInput,
     BulkDelete,
@@ -103,30 +103,41 @@ def delete_category(
 
 def validate_range(start, end):
     """Reject reversed date intervals."""
-    if start > end:
+    if (start is None) != (end is None):
+        raise HTTPException(422, "Indica entrambe le date")
+    if start is not None and end is not None and start > end:
         raise HTTPException(422, "La data iniziale deve precedere quella finale")
 
 
 @router.get("/transactions", response_model=list[TransactionView])
 def transactions(
-    start: date,
-    end: date,
+    start: date | None = None,
+    end: date | None = None,
+    category_ids: Annotated[list[int] | None, Query()] = None,
+    kind: Literal["income", "expense"] | None = None,
+    recurring: bool | None = None,
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
-    """List movements within an inclusive date range."""
+    """List the owner's movements, optionally filtered by date or category."""
     validate_range(start, end)
     return list(
         db.scalars(
-            select(Transaction)
-            .where(
-                Transaction.user_id == user.id,
-                Transaction.date >= start,
-                Transaction.date <= end,
+            filtered_movements(
+                user.id, start, end, category_ids=category_ids, kind=kind, recurring=recurring
             )
-            .order_by(Transaction.date.desc(), Transaction.id.desc())
         )
     )
+
+
+@router.get("/transactions/bounds")
+def transaction_bounds(
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Return the owner's complete movement period."""
+    start, end = movement_bounds(db, user.id)
+    return {"start": start, "end": end} if start is not None else None
 
 
 @router.post("/transactions", response_model=TransactionView)
@@ -206,14 +217,14 @@ def overview_data(
     kind: Literal["income", "expense"] | None = None,
     recurring: bool | None = None,
     compare: bool = True,
+    comparison_start: date | None = None,
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
     """Use the owner's full movement history when both dates are omitted."""
-    if (start is None) != (end is None):
-        raise HTTPException(422, "Indica entrambe le date")
-    if start is not None:
-        validate_range(start, end)
+    validate_range(start, end)
+    if comparison_start is not None and (start is None or comparison_start >= start):
+        raise HTTPException(422, "Il confronto deve precedere il periodo selezionato")
     return overview(
         db,
         user.id,
@@ -223,4 +234,5 @@ def overview_data(
         kind=kind,
         recurring=recurring,
         compare=compare,
+        comparison_start=comparison_start,
     )

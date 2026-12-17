@@ -200,6 +200,18 @@ def test_overview_compares_adjacent_dates_with_identical_filters(client):
     assert result["previous"]["expense"] == 30000
     assert result["categories"] == [{"id": home, "name": "Casa", "amount": 45000}]
     assert len(result["movements"]) == 1
+    filtered_list = client.get(
+        f"/api/transactions?kind=expense&recurring=true&category_ids={home}&category_ids={rent}"
+    ).json()
+    assert [row["date"] for row in filtered_list] == ["2026-12-02", "2026-11-01", "2026-10-31"]
+    assert client.get("/api/transactions/bounds").json() == {
+        "start": "2026-10-31",
+        "end": "2026-12-05",
+    }
+    aligned = client.get(f"{url}&comparison_start=2026-11-17").json()
+    assert aligned["previous_period"] == {"start": "2026-11-17", "end": "2026-11-30"}
+    assert aligned["previous"]["expense"] == 15000
+    assert client.get(f"{url}&comparison_start=2026-12-01").status_code == 422
     assert client.get("/api/overview").json()["period"] == {
         "start": "2026-10-31",
         "end": "2026-12-05",
