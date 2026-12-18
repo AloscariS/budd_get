@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Download } from "lucide-react";
-import type { Category, Movement } from "../../lib/api";
+import { api, type Category, type Movement } from "../../lib/api";
 import { periodLabel, type Period } from "./overviewPeriods";
 import { useDismissible } from "./useDismissible";
 
@@ -45,23 +45,49 @@ tr>:last-child{white-space:nowrap}
 }
 
 type Props = {
-  items: Movement[];
+  filters: string;
+  available: boolean;
   categories: Map<number, Category>;
   period?: Period | null;
 };
 
-export default function MovementExport({ items, categories, period }: Props) {
+export default function MovementExport({
+  filters,
+  available,
+  categories,
+  period,
+}: Props) {
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useDismissible(open, panel, trigger, () => setOpen(false));
-  const ready =
-    period &&
-    items.length > 0 &&
-    items.every((item) => categories.has(item.category_id));
+  const ready = period && available && categories.size > 0;
 
-  function download(format: "csv" | "html") {
-    if (!period || !ready) return;
+  async function download(format: "csv" | "html") {
+    if (!period || !ready || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const items = await api<Movement[]>(`/transactions?${filters}`);
+      if (!items.length)
+        throw new Error("Non ci sono movimenti per i filtri selezionati.");
+      if (items.some((item) => !categories.has(item.category_id)))
+        throw new Error(
+          "Le categorie sono cambiate. Aggiorna la pagina e riprova.",
+        );
+      saveFile(items, format, period);
+      setOpen(false);
+      trigger.current?.focus();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function saveFile(items: Movement[], format: "csv" | "html", period: Period) {
     const rows = items.map((item) => {
       const category = categories.get(item.category_id)!;
       const sign = category.kind === "expense" ? "-" : "";
@@ -82,8 +108,6 @@ export default function MovementExport({ items, categories, period }: Props) {
     link.download = `movimenti_${period.start}_${period.end}.${format}`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    setOpen(false);
-    trigger.current?.focus();
   }
   return (
     <div className="movement-export">
@@ -91,7 +115,7 @@ export default function MovementExport({ items, categories, period }: Props) {
         ref={trigger}
         type="button"
         className="icon-button"
-        disabled={!ready}
+        disabled={!ready || busy}
         aria-expanded={open && !!ready}
         title="Esporta movimenti"
         aria-label="Esporta movimenti"
@@ -107,12 +131,26 @@ export default function MovementExport({ items, categories, period }: Props) {
           aria-label="Formato di esportazione"
         >
           <small>{periodLabel(period)}</small>
-          <button className="secondary" onClick={() => download("csv")}>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => download("csv")}
+          >
             CSV
           </button>
-          <button className="secondary" onClick={() => download("html")}>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => download("html")}
+          >
             HTML
           </button>
+          {busy && <small role="status">Preparazione del file…</small>}
+          {error && (
+            <small className="error" role="alert">
+              {error}
+            </small>
+          )}
         </div>
       )}
     </div>

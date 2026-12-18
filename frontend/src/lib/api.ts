@@ -32,6 +32,12 @@ export type Movement = {
   date: string;
   recurring: boolean;
 };
+export type MovementPage = {
+  items: Movement[];
+  total: number;
+  page: number;
+  size: number;
+};
 export type Account = {
   example_year?: number | null;
   username: string;
@@ -69,9 +75,11 @@ export async function api<T>(
   method = "GET",
   body?: unknown,
   csrf?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
+    signal,
     credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",

@@ -345,6 +345,17 @@ div.overview-fields > button:last-of-type {
     width: 100%;
   }
 }
+.movement-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
 .selection-toolbar {
   display: flex;
   flex-wrap: wrap;

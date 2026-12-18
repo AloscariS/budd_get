@@ -71,6 +71,13 @@ class TransactionView(TransactionInput):
     id: int
 
 
+class TransactionPage(BaseModel):
+    items: list[TransactionView]
+    total: int
+    page: int
+    size: int
+
+
 class BudgetComparison(BaseModel):
     id: int
     category_id: int | None
@@ -143,5 +150,8 @@ class DeleteCategory(ConfirmedDeletion):
     target_id: int | None = None
 
 
+MAX_BULK_DELETE = 1000
+
+
 class BulkDelete(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=1000)
+    ids: list[int] = Field(min_length=1, max_length=MAX_BULK_DELETE)

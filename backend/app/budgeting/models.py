@@ -71,6 +71,7 @@ class Category(NamedRecord, Base):
 class Transaction(Base):
     __tablename__ = "transactions"
     __table_args__ = (
+        Index("ix_transactions_owner_date_id", "user_id", "date", "id"),
         CheckConstraint("amount_cents > 0"),
         ForeignKeyConstraint(["user_id", "category_id"], ["categories.user_id", "categories.id"]),
     )

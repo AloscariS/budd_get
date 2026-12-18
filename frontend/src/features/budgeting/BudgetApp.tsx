@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Categories from "./Categories";
 import {
   fetchCatalog,
@@ -43,6 +43,7 @@ import {
   type Account,
   type Budget,
   type Movement,
+  type MovementPage,
   type Report,
 } from "../../lib/api";
 
@@ -64,6 +65,10 @@ export default function BudgetApp() {
   const [section, setSection] = useState("Panoramica");
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
+  const [loadingSelection, setLoadingSelection] = useState(false);
+  const selectionRequest = useRef<AbortController | null>(null);
+  const [pageSelection, setPageSelection] = useState({ filters: "", page: 1 });
+  const movementCard = useRef<HTMLElement>(null);
   const [month, setMonth] = useState(today().slice(0, 7));
   const [range, setRange] = useState(monthRange(month));
   const [importing, setImporting] = useState(false);
@@ -90,12 +95,36 @@ export default function BudgetApp() {
   useEffect(() => {
     setSelected([]);
     setSelecting(false);
+    setLoadingSelection(false);
+    setPageSelection({ filters: movementParams, page: 1 });
+    return () => selectionRequest.current?.abort();
   }, [section, movementParams]);
+  const requestedPage =
+    pageSelection.filters === movementParams ? pageSelection.page : 1;
   const movements = useQuery({
-    queryKey: ["movements", movementParams],
-    queryFn: () => api<Movement[]>(`/transactions?${movementParams}`),
+    queryKey: ["movements", movementParams, requestedPage],
+    queryFn: () =>
+      api<MovementPage>(
+        `/transactions/page?${movementParams}&page=${requestedPage}`,
+      ),
     enabled: !!user && section === "Movimenti",
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === movementParams ? previous : undefined,
   });
+  const movementPage = movements.data;
+  useEffect(() => {
+    if (
+      !movements.isPlaceholderData &&
+      movementPage &&
+      movementPage.page < requestedPage
+    )
+      setPageSelection({ filters: movementParams, page: movementPage.page });
+  }, [
+    movementPage,
+    movementParams,
+    movements.isPlaceholderData,
+    requestedPage,
+  ]);
   const movementBounds = useQuery({
     queryKey: ["movement-bounds"],
     queryFn: () => api<Period | null>("/transactions/bounds"),
@@ -109,9 +138,31 @@ export default function BudgetApp() {
     queryFn: () => api<Report>(`/report?start=${range.start}&end=${range.end}`),
     enabled: !!user && section === "Budget",
   });
-  const visibleSelected = selected.filter((id) =>
-    movements.data?.some((item) => item.id === id),
-  );
+  async function selectAllMovements() {
+    const controller = new AbortController();
+    selectionRequest.current = controller;
+    setLoadingSelection(true);
+    setError("");
+    try {
+      const ids = await api<number[]>(
+        `/transactions/selection?${movementParams}`,
+        "GET",
+        undefined,
+        undefined,
+        controller.signal,
+      );
+      if (!controller.signal.aborted) setSelected(ids);
+    } catch (e) {
+      if (!controller.signal.aborted) setError((e as Error).message);
+    } finally {
+      if (!controller.signal.aborted) setLoadingSelection(false);
+    }
+  }
+
+  function goToMovementPage(page: number) {
+    setPageSelection({ filters: movementParams, page });
+    movementCard.current?.scrollIntoView({ block: "start" });
+  }
   const byCategory = new Map(cats.map((c) => [c.id, c]));
   function budgetTarget(b: Budget) {
     const category = b.category_id ? byCategory.get(b.category_id) : undefined;
@@ -340,12 +391,14 @@ export default function BudgetApp() {
           {items.map((t) => {
             const category = byCategory.get(t.category_id);
             const income = category?.kind === "income";
-            const toggle = () =>
+            const toggle = () => {
+              if (loadingSelection) return;
               setSelected((ids) =>
                 ids.includes(t.id)
                   ? ids.filter((id) => id !== t.id)
                   : [...ids, t.id],
               );
+            };
             const activate = () => {
               if (section === "Movimenti" && selecting) return toggle();
               setError("");
@@ -364,6 +417,7 @@ export default function BudgetApp() {
                       type="checkbox"
                       aria-label={`Seleziona ${t.description}`}
                       checked={selected.includes(t.id)}
+                      disabled={loadingSelection}
                       onClick={(e) => e.stopPropagation()}
                       onChange={toggle}
                     />
@@ -403,9 +457,10 @@ export default function BudgetApp() {
                           `Eliminare il movimento “${t.description}”${category ? " di “" + categoryPath(category) + "”" : ""}?`,
                         )
                       )
-                        void run(() =>
-                          write(`/transactions/${t.id}`, "DELETE"),
-                        );
+                        void run(async () => {
+                          await write(`/transactions/${t.id}`, "DELETE");
+                          setSelected((ids) => ids.filter((id) => id !== t.id));
+                        });
                     }}
                   >
                     <Trash2 size={16} />
@@ -618,7 +673,7 @@ export default function BudgetApp() {
                 filters={movementFilters}
                 bounds={movementBounds.data}
               />
-              <section className="card movements">
+              <section className="card movements" ref={movementCard}>
                 <SectionTitle
                   title="I tuoi movimenti"
                   action={
@@ -632,7 +687,9 @@ export default function BudgetApp() {
                         <FileSpreadsheet size={20} />
                       </button>
                       <MovementExport
-                        items={movements.isError ? [] : (movements.data ?? [])}
+                        key={movementParams}
+                        filters={movementParams}
+                        available={!movements.isError && !!movementPage?.total}
                         categories={byCategory}
                         period={
                           movementFilters.selection.preset === "all"
@@ -651,6 +708,8 @@ export default function BudgetApp() {
                             : "Seleziona movimenti"
                         }
                         onClick={() => {
+                          selectionRequest.current?.abort();
+                          setLoadingSelection(false);
                           setSelecting(!selecting);
                           setSelected([]);
                         }}
@@ -664,37 +723,45 @@ export default function BudgetApp() {
                   <div className="selection-toolbar">
                     <button
                       className="secondary"
-                      onClick={() =>
-                        setSelected((movements.data || []).map((t) => t.id))
+                      disabled={
+                        busy ||
+                        loadingSelection ||
+                        !movementPage?.total ||
+                        movementPage.total > 1000
                       }
+                      onClick={selectAllMovements}
                     >
-                      Seleziona tutti nel periodo
+                      {loadingSelection
+                        ? "Selezione in corso…"
+                        : "Seleziona tutti nel periodo"}
                     </button>
                     <button
                       className="primary"
                       disabled={
                         busy ||
-                        !visibleSelected.length ||
-                        visibleSelected.length > 1000
+                        loadingSelection ||
+                        !selected.length ||
+                        selected.length > 1000
                       }
                       onClick={() => {
                         if (
                           confirm(
-                            `Eliminare definitivamente ${visibleSelected.length} movimenti selezionati?`,
+                            `Eliminare definitivamente ${selected.length} movimenti selezionati?`,
                           )
                         )
                           void run(async () => {
                             await write("/transactions/bulk-delete", "POST", {
-                              ids: visibleSelected,
+                              ids: selected,
                             });
                             setSelected([]);
                             setSelecting(false);
                           });
                       }}
                     >
-                      Elimina selezionati ({visibleSelected.length})
+                      Elimina selezionati ({selected.length})
                     </button>
-                    {visibleSelected.length > 1000 && (
+                    {(selected.length > 1000 ||
+                      (movementPage?.total ?? 0) > 1000) && (
                       <span>
                         Seleziona al massimo 1.000 movimenti per operazione.
                       </span>
@@ -706,7 +773,39 @@ export default function BudgetApp() {
                     Caricamento dei movimenti…
                   </p>
                 ) : (
-                  movements.data && movementsTable(movements.data)
+                  movementPage && movementsTable(movementPage.items)
+                )}
+                {movementPage && movementPage.total > movementPage.size && (
+                  <nav
+                    className="movement-pagination"
+                    aria-label="Pagine dei movimenti"
+                  >
+                    <button
+                      className="secondary"
+                      disabled={
+                        movementPage.page === 1 || movements.isPlaceholderData
+                      }
+                      onClick={() => goToMovementPage(movementPage.page - 1)}
+                    >
+                      Precedente
+                    </button>
+                    <span aria-live="polite">
+                      Pagina {movementPage.page} di{" "}
+                      {Math.ceil(movementPage.total / movementPage.size)}
+                      {" · "}
+                      {movementPage.total.toLocaleString("it-IT")} movimenti
+                    </span>
+                    <button
+                      className="secondary"
+                      disabled={
+                        movementPage.page * movementPage.size >=
+                          movementPage.total || movements.isPlaceholderData
+                      }
+                      onClick={() => goToMovementPage(movementPage.page + 1)}
+                    >
+                      Successiva
+                    </button>
+                  </nav>
                 )}
               </section>
             </>

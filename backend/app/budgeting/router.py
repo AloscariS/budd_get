@@ -4,8 +4,9 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import Select
 
 from app.auth.models import User
 from app.auth.service import current_user
@@ -14,6 +15,7 @@ from app.budgeting.models import Budget, Transaction
 from app.budgeting.overview import overview
 from app.budgeting.queries import filtered_movements, movement_bounds, report
 from app.budgeting.schemas import (
+    MAX_BULK_DELETE,
     BudgetInput,
     BulkDelete,
     CategoryInput,
@@ -26,6 +28,7 @@ from app.budgeting.schemas import (
     MovementImport,
     SavedTransaction,
     TransactionInput,
+    TransactionPage,
     TransactionView,
 )
 from app.budgeting.services import BudgetService, TransactionService
@@ -182,8 +185,7 @@ def validate_range(start, end):
         raise HTTPException(422, "La data iniziale deve precedere quella finale")
 
 
-@router.get("/transactions", response_model=list[TransactionView])
-def transactions(
+def movement_statement(
     start: date | None = None,
     end: date | None = None,
     group_ids: Annotated[list[int] | None, Query()] = None,
@@ -191,23 +193,54 @@ def transactions(
     kind: Literal["income", "expense"] | None = None,
     recurring: bool | None = None,
     user: User = Depends(current_user),
+):
+    """Build the owner-scoped query used by listing, export and selection."""
+    validate_range(start, end)
+    return filtered_movements(
+        user.id,
+        start,
+        end,
+        group_ids=group_ids,
+        category_ids=category_ids,
+        kind=kind,
+        recurring=recurring,
+    )
+
+
+@router.get("/transactions", response_model=list[TransactionView])
+def transactions(
+    statement: Annotated[Select, Depends(movement_statement)],
     db: Session = Depends(get_db, scope="function"),
 ):
-    """List the owner's movements, optionally filtered by date or category."""
-    validate_range(start, end)
-    return list(
-        db.scalars(
-            filtered_movements(
-                user.id,
-                start,
-                end,
-                group_ids=group_ids,
-                category_ids=category_ids,
-                kind=kind,
-                recurring=recurring,
-            )
-        )
-    )
+    """Return all filtered movements for explicit exports and existing clients."""
+    return list(db.scalars(statement))
+
+
+@router.get("/transactions/page", response_model=TransactionPage)
+def transaction_page(
+    statement: Annotated[Select, Depends(movement_statement)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    size: Annotated[int, Query(ge=1, le=100)] = 50,
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Return a page in date and ID order with the full filtered count."""
+    count = statement.with_only_columns(func.count(Transaction.id)).order_by(None)
+    total = db.scalar(count)
+    page = min(page, max(1, (total + size - 1) // size))
+    items = list(db.scalars(statement.limit(size).offset((page - 1) * size)))
+    return TransactionPage(items=items, total=total, page=page, size=size)
+
+
+@router.get("/transactions/selection", response_model=list[int])
+def transaction_selection(
+    statement: Annotated[Select, Depends(movement_statement)],
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Return matching IDs if they fit within the bulk deletion limit."""
+    ids = list(db.scalars(statement.with_only_columns(Transaction.id).limit(MAX_BULK_DELETE + 1)))
+    if len(ids) > MAX_BULK_DELETE:
+        raise HTTPException(422, "Seleziona al massimo 1.000 movimenti per operazione.")
+    return ids
 
 
 @router.get("/transactions/bounds")

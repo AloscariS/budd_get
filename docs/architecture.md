@@ -19,9 +19,12 @@ after a successful request; failed operations roll back. Alembic owns the schema
   category IDs.
 - The movement and overview endpoints take the union of group_ids and
   category_ids, intersected with date, kind and recurrence. Overview amounts
-  are keyed by category and include all matching rows, even beyond the five
-  most recent movements. Report aggregates are split into groups and ungrouped categories.
-  CSV and HTML exports use the complete filtered movement list in the browser.
+  are summed in SQL and include all matching rows. The five most recent
+  movements are retrieved separately. Report aggregates are split into groups
+  and ungrouped categories. The list requests pages of 50 from
+  GET /api/transactions/page. CSV and HTML exports fetch the complete filtered
+  list on demand. Bulk selection requests only the matching IDs and uses the
+  same 1,000-movement limit as bulk deletion.
 - A budget has exactly one target (group_id or category_id), unique per owner,
   target and inclusive date range. Missing and zero are different. Comparisons
   cover the full period, even for partial filters. Never add group and category

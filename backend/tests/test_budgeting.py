@@ -353,6 +353,48 @@ def test_overview_compares_adjacent_dates_with_identical_filters(client):
     assert client.get("/api/overview?start=2026-12-02&end=2026-12-01").status_code == 422
 
 
+def test_paginated_movements_and_totals_use_the_full_owner_filter(client):
+    login(client, "bob")
+    assert movement(client, category(client)).status_code == 200
+    login(client)
+    home = group(client)
+    rent = category(client, "Affitto", home)
+    income = category(client, "Premio", kind="income")
+    rows = [
+        dict(
+            row=i + 2,
+            category_id=rent,
+            kind="expense",
+            description=f"Movimento {i}",
+            date="2026-12-01",
+            amount_cents=100,
+            recurring=True,
+        )
+        for i in range(52)
+    ]
+    rows.append(dict(rows[0], row=54, category_id=income, kind="income"))
+    assert client.post("/api/transactions/import", json={"rows": rows}).status_code == 200
+
+    filters = f"group_ids={home}&category_ids={rent}&recurring=true&kind=expense"
+    full = client.get(f"/api/transactions?{filters}").json()
+    assert len(full) == 52
+    assert [r["description"] for r in full[:2]] == ["Movimento 51", "Movimento 50"]
+    first = client.get(f"/api/transactions/page?{filters}").json()
+    second = client.get(f"/api/transactions/page?page=2&{filters}").json()
+    assert (first["page"], first["size"], first["total"]) == (1, 50, 52)
+    assert first["items"] + second["items"] == full
+    assert client.get(f"/api/transactions/page?page=3&{filters}").json() == second
+    assert client.get("/api/transactions/page?size=101").status_code == 422
+    assert client.get(f"/api/transactions/selection?{filters}").json() == [r["id"] for r in full]
+
+    overview = client.get(f"/api/overview?{filters}").json()
+    assert overview["current"]["expense"] == 5200
+    assert overview["series"][0]["expense"] == 5200
+    assert overview["breakdown"] == [{"id": rent, "amount": 5200}]
+    assert overview["movements"] == full[:5]
+    assert report(client)["months"] == [{"month": "2026-12", "expense": 5200, "income": 100}]
+
+
 def test_authentication_csrf_logout_and_theme(client):
     assert client.get("/api/categories").status_code == 401
     login(client)

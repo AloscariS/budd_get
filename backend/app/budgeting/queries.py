@@ -2,7 +2,7 @@
 
 from calendar import monthrange
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, extract, func, or_, select
 
 from app.budgeting.models import Budget, Category, Group, Transaction
 
@@ -41,6 +41,32 @@ def filtered_movements(user_id, start, end, *, group_ids, category_ids, kind, re
     if recurring is not None:
         statement = statement.where(Transaction.recurring == recurring)
     return statement.order_by(Transaction.date.desc(), Transaction.id.desc())
+
+
+def period_amounts(db, movements, granularity):
+    """Sum filtered amounts by kind and date bucket.
+
+    Args:
+        db: Request database session.
+        movements: Owner-scoped movement query.
+        granularity: Day, week, month or year. Weeks use daily subtotals.
+
+    Returns:
+        Rows containing a representative date, movement kind and integer total.
+    """
+    day = Transaction.date
+    bucket = [day]
+    if granularity in ("month", "year"):
+        bucket = [extract("year", day)]
+        if granularity == "month":
+            bucket.append(extract("month", day))
+    first = func.min(day)
+    return db.execute(
+        movements.with_only_columns(first, movement_kind, func.sum(Transaction.amount_cents))
+        .order_by(None)
+        .group_by(*bucket, movement_kind)
+        .order_by(first)
+    )
 
 
 def budget_comparisons(db, user_id, start, end, category_id=None, group_id=None):
@@ -104,30 +130,30 @@ def report(db, user_id, start, end):
         user_id, start, end, group_ids=None, category_ids=None, kind=None, recurring=None
     )
     totals = {"income": 0, "expense": 0}
-    by_group, standalone, by_month = {}, {}, {}
-    for movement, group, category in db.execute(movements.add_columns(Group, Category)):
-        item = group or category
-        totals[item.kind] += movement.amount_cents
-        bucket = by_group if group else standalone
-        summary = bucket.setdefault(
-            item.id,
-            {
-                "id": item.id,
-                "name": item.name,
-                "kind": item.kind,
-                "color": group.color if group else None,
-                "amount": 0,
-            },
-        )
-        summary["amount"] += movement.amount_cents
-        month = movement.date.isoformat()[:7]
+    by_group, standalone, by_month = [], [], {}
+    item_id = func.coalesce(Group.id, Category.id)
+    item_name = func.coalesce(Group.name, Category.name)
+    fields = [Group.id, item_id, item_name, movement_kind, Group.color]
+    distribution = (
+        movements.with_only_columns(*fields, func.sum(Transaction.amount_cents))
+        .order_by(None)
+        .group_by(*fields)
+        .order_by(func.max(Transaction.date).desc(), item_id)
+    )
+    for group_id, key, name, kind, color, amount in db.execute(distribution):
+        bucket = by_group if group_id is not None else standalone
+        bucket.append({"id": key, "name": name, "kind": kind, "color": color, "amount": amount})
+
+    for day, kind, amount in period_amounts(db, movements, "month"):
+        totals[kind] += amount
+        month = day.isoformat()[:7]
         row = by_month.setdefault(month, {"month": month, "income": 0, "expense": 0})
-        row[item.kind] += movement.amount_cents
+        row[kind] = amount
     return {
         **totals,
         "balance": totals["income"] - totals["expense"],
-        "groups": list(by_group.values()),
-        "ungrouped": list(standalone.values()),
+        "groups": by_group,
+        "ungrouped": standalone,
         "months": sorted(by_month.values(), key=lambda row: row["month"]),
         "budgets": budget_comparisons(db, user_id, start, end),
     }

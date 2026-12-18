@@ -36,9 +36,12 @@ categorie. L’app conserva le tue scelte agli accessi successivi.
 Il primo accesso aggiunge anche dieci movimenti `[Esempio]` tra gennaio e marzo
 dell’anno corrente. Seleziona **Tutto** in **Panoramica** per vederli. Puoi
 modificarli o eliminarli. Gli account già inizializzati mantengono i propri dati.
-In **Movimenti → Seleziona movimenti** puoi selezionare singole righe oppure
-**Seleziona tutti nel periodo**, quindi confermare l’eliminazione multipla.
-Cambiare periodo o sezione azzera la selezione; massimo 1.000 movimenti per operazione.
+La lista **Movimenti** mostra 50 risultati per pagina. L’esportazione include
+tutti i movimenti che corrispondono ai filtri attivi.
+In **Movimenti → Seleziona movimenti** puoi selezionare righe su più pagine
+oppure usare **Seleziona tutti nel periodo**, quindi confermare l’eliminazione
+multipla. Se cambi filtri o sezione, la selezione si azzera. Puoi eliminare
+fino a 1.000 movimenti per operazione.
 
 In **Categorie** puoi cercare gruppi e categorie. Ogni gruppo ha un tipo
 (Entrata o Uscita) e un colore facoltativo, che si applica a tutte le sue

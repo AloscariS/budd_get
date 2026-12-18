@@ -3,7 +3,10 @@
 from calendar import monthrange
 from datetime import date
 
-from app.budgeting.queries import filtered_movements, movement_bounds, movement_kind
+from sqlalchemy import func
+
+from app.budgeting.models import Transaction
+from app.budgeting.queries import filtered_movements, movement_bounds, movement_kind, period_amounts
 from app.budgeting.schemas import TransactionView
 
 
@@ -116,7 +119,7 @@ def overview(
     previous_end = date.fromordinal(start.toordinal() - 1) if previous_start else None
     movements = filtered_movements(
         user_id,
-        previous_start or start,
+        start,
         end,
         group_ids=group_ids,
         category_ids=category_ids,
@@ -128,16 +131,34 @@ def overview(
     series = _series(start, end, granularity)
     totals = {"income": 0, "expense": 0}
     previous = totals.copy()
-    direct, recent = {}, []
-    for movement, kind in db.execute(movements.add_columns(movement_kind)):
-        if movement.date < start:
-            previous[kind] += movement.amount_cents
-            continue
-        totals[kind] += movement.amount_cents
-        series[_bucket(movement.date, granularity)][kind] += movement.amount_cents
-        direct[movement.category_id] = direct.get(movement.category_id, 0) + movement.amount_cents
-        if len(recent) < 5:
-            recent.append(movement)
+    for day, item_kind, amount in period_amounts(db, movements, granularity):
+        totals[item_kind] += amount
+        series[_bucket(day, granularity)][item_kind] += amount
+
+    if previous_start:
+        previous_movements = filtered_movements(
+            user_id,
+            previous_start,
+            previous_end,
+            group_ids=group_ids,
+            category_ids=category_ids,
+            kind=kind,
+            recurring=recurring,
+        )
+        previous_totals = (
+            previous_movements.with_only_columns(movement_kind, func.sum(Transaction.amount_cents))
+            .order_by(None)
+            .group_by(movement_kind)
+        )
+        previous.update(db.execute(previous_totals).all())
+
+    breakdown = (
+        movements.with_only_columns(Transaction.category_id, func.sum(Transaction.amount_cents))
+        .order_by(None)
+        .group_by(Transaction.category_id)
+        .order_by(func.max(Transaction.date).desc(), Transaction.category_id)
+    )
+    recent = db.scalars(movements.limit(5))
 
     return {
         "period": {"start": start, "end": end},
@@ -148,6 +169,6 @@ def overview(
         "previous": _summary(previous, previous_start, previous_end) if previous_start else None,
         "granularity": granularity,
         "series": [{**row, "balance": row["income"] - row["expense"]} for row in series.values()],
-        "breakdown": [{"id": key, "amount": amount} for key, amount in direct.items()],
+        "breakdown": [{"id": key, "amount": amount} for key, amount in db.execute(breakdown)],
         "movements": [TransactionView.model_validate(movement) for movement in recent],
     }
