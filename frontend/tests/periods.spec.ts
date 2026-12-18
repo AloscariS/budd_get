@@ -67,13 +67,16 @@ test("calendar periods, charts, category order and budget alerts", async ({
       name: `Categorie di ${group}`,
     });
     const open = chart.getByRole("button", { name: group });
-    const wedge = chart.locator("path.recharts-sector").first();
-    await expect(wedge).toHaveCSS("cursor", "pointer");
-    await wedge.click({ position: { x: 82, y: 16 } });
+    const ring = chart.locator("circle.pie-full-ring");
+    await expect(ring).toHaveCSS("cursor", "pointer");
+    await ring.click({ position: { x: 70, y: 4 } });
     await expect(detail).toBeFocused();
     await expect(chart.locator("ol > li")).toHaveCount(2);
     await expect(chart).toContainText(child);
-    await expect(wedge).toHaveCSS("cursor", "default");
+    await expect(chart.locator("path.recharts-sector").first()).toHaveCSS(
+      "cursor",
+      "default",
+    );
     await expect(chart.getByRole("button", { name: child })).toHaveCount(0);
     await page.keyboard.press("Tab");
     await expect(
@@ -82,6 +85,7 @@ test("calendar periods, charts, category order and budget alerts", async ({
     await page.keyboard.press("Enter");
     await expect(all).toBeFocused();
     await expect(chart.locator("ol > li")).toHaveCount(1);
+    await expect(ring).toBeVisible();
     await expect(open).toBeVisible();
   }
   await button("Anno").click();

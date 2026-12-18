@@ -1,6 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import {
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  type PieSectorShapeProps,
+} from "recharts";
 import { money, type Category, type Group } from "../../lib/api";
 import { categoryPath } from "./catalog";
 import { Empty, SectionTitle } from "./components";
@@ -14,6 +21,30 @@ const percent = new Intl.NumberFormat("it-IT", {
   style: "percent",
   maximumFractionDigits: 1,
 });
+
+function FullRing({
+  cx,
+  cy,
+  innerRadius,
+  outerRadius,
+  fill,
+  fillOpacity,
+  cursor,
+}: PieSectorShapeProps) {
+  return (
+    <circle
+      className="pie-full-ring"
+      cx={cx}
+      cy={cy}
+      r={(outerRadius + innerRadius) / 2}
+      fill="none"
+      stroke={fill}
+      strokeWidth={outerRadius - innerRadius}
+      strokeOpacity={fillOpacity}
+      cursor={cursor}
+    />
+  );
+}
 
 function groupAmounts({ kind, categories, breakdown }: Props) {
   const amounts = new Map(breakdown.map((row) => [row.id, row.amount]));
@@ -45,6 +76,8 @@ function groupAmounts({ kind, categories, breakdown }: Props) {
 
 export default function CategoryPie(props: Props) {
   const [groupId, setGroupId] = useState<number | null>(null);
+  const [highlighted, setHighlighted] = useState<string>();
+  const [direction, setDirection] = useState<"in" | "out">();
   const levelHeading = useRef<HTMLHeadingElement>(null);
   const focusLevel = useRef(false);
   const income = props.kind === "income";
@@ -77,9 +110,13 @@ export default function CategoryPie(props: Props) {
       }));
   const total = slices.reduce((sum, row) => sum + row.amount, 0);
   const totalLabel = money(total);
+  const singleSlice = slices.length === 1;
+  const highlightedSlice = slices.find((row) => row.key === highlighted);
 
   function navigate(id: number | null) {
     focusLevel.current = true;
+    setHighlighted(undefined);
+    setDirection(id === null ? "out" : "in");
     setGroupId(id);
   }
 
@@ -91,7 +128,7 @@ export default function CategoryPie(props: Props) {
   }, [groupId]);
 
   return (
-    <section className="card" aria-label={title}>
+    <section className="card pie-card" aria-label={title}>
       <SectionTitle title={title} />
       {total ? (
         <>
@@ -112,7 +149,11 @@ export default function CategoryPie(props: Props) {
               </button>
             )}
           </div>
-          <div className="overview-distribution">
+          <div
+            key={activeGroup?.id ?? "all"}
+            className="overview-distribution"
+            data-direction={direction}
+          >
             <div className="pie-visual">
               <div className="pie-total">
                 <span>{activeGroup ? "Totale gruppo" : "Totale"}</span>
@@ -123,7 +164,7 @@ export default function CategoryPie(props: Props) {
                 </strong>
               </div>
               <ResponsiveContainer width="100%" height={180}>
-                <PieChart key={activeGroup?.id ?? "all"}>
+                <PieChart>
                   <Pie
                     data={slices}
                     dataKey="amount"
@@ -131,7 +172,13 @@ export default function CategoryPie(props: Props) {
                     innerRadius={57}
                     outerRadius={82}
                     stroke="var(--surface)"
+                    strokeWidth={1.5}
+                    shape={singleSlice ? FullRing : undefined}
                     isAnimationActive={false}
+                    onMouseEnter={(_, index) =>
+                      setHighlighted(slices[index]?.key)
+                    }
+                    onMouseLeave={() => setHighlighted(undefined)}
                     onClick={(_, index) => {
                       const id = slices[index]?.groupId;
                       if (id !== undefined) navigate(id);
@@ -144,6 +191,9 @@ export default function CategoryPie(props: Props) {
                           row.groupId !== undefined ? "pointer" : "default"
                         }
                         fill={row.color}
+                        fillOpacity={
+                          highlightedSlice && row.key !== highlighted ? 0.45 : 1
+                        }
                       />
                     ))}
                   </Pie>
@@ -161,12 +211,19 @@ export default function CategoryPie(props: Props) {
             </div>
             <ol>
               {slices.map((row) => (
-                <li key={row.key}>
+                <li
+                  key={row.key}
+                  data-highlighted={row.key === highlighted}
+                  onPointerEnter={() => setHighlighted(row.key)}
+                  onPointerLeave={() => setHighlighted(undefined)}
+                >
                   <i style={{ background: row.color }} aria-hidden="true" />
                   {row.groupId !== undefined ? (
                     <button
                       type="button"
                       className="pie-group"
+                      onFocus={() => setHighlighted(row.key)}
+                      onBlur={() => setHighlighted(undefined)}
                       onClick={() => navigate(row.groupId ?? null)}
                     >
                       <span>{row.name}</span>
