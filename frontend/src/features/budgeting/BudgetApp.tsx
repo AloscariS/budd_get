@@ -245,59 +245,68 @@ export default function BudgetApp() {
   if (!user)
     return (
       <main className="login">
-        <h1 className="login-brand">
-          <Brand />
-        </h1>
-        <form
-          className="login-form card"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const data = new FormData(e.currentTarget);
-            void run(async () => {
-              const result = await api<Account>(
-                "/auth/login",
-                "POST",
-                Object.fromEntries(data),
-              );
-              cache.setQueryData(["account"], result);
-              if (result.example_year) {
-                setMonth(`${result.example_year}-01`);
-                setRange({
-                  start: `${result.example_year}-01-01`,
-                  end: `${result.example_year}-03-31`,
-                });
-              }
-            });
-          }}
-        >
-          <h2>Accedi</h2>
-          <label>
-            Nome utente
-            <input name="username" autoComplete="username" required />
-          </label>
-          <label>
-            Password
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </label>
-          {error && (
-            <p role="alert" className="error">
-              {error}
+        <div className="login-layout card">
+          <div className="login-intro">
+            <h1 className="login-brand">
+              <Brand />
+            </h1>
+            <p>
+              Le tue finanze,
+              <br />
+              con chiarezza.
             </p>
-          )}
-          <button disabled={busy} className="primary">
-            {busy ? "Accesso…" : "Accedi al tuo account"}
-            <ArrowUpRight size={18} />
-          </button>
-          <p className="help">
-            <CircleHelp size={16} /> Password dimenticata? L’amministratore può
-            reimpostarla seguendo il README.
-          </p>
-        </form>
+          </div>
+          <form
+            className="login-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              void run(async () => {
+                const result = await api<Account>(
+                  "/auth/login",
+                  "POST",
+                  Object.fromEntries(data),
+                );
+                cache.setQueryData(["account"], result);
+                if (result.example_year) {
+                  setMonth(`${result.example_year}-01`);
+                  setRange({
+                    start: `${result.example_year}-01-01`,
+                    end: `${result.example_year}-03-31`,
+                  });
+                }
+              });
+            }}
+          >
+            <h2>Accedi</h2>
+            <label>
+              Nome utente
+              <input name="username" autoComplete="username" required />
+            </label>
+            <label>
+              Password
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            <button disabled={busy} className="primary">
+              {busy ? "Accesso…" : "Accedi al tuo account"}
+              <ArrowUpRight size={18} />
+            </button>
+            <p className="help">
+              <CircleHelp size={16} /> Password dimenticata? L’amministratore
+              può reimpostarla seguendo il README.
+            </p>
+          </form>
+        </div>
       </main>
     );
 

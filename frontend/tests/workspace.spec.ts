@@ -6,7 +6,11 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page.clock.setFixedTime(new Date("2026-12-17T12:00:00Z"));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "budd_get" })).toBeVisible();
-  await page.screenshot({ path: "../docs/login-preview.png", fullPage: true });
+  await page.screenshot({
+    path: "../docs/login-preview.png",
+    fullPage: true,
+    animations: "disabled",
+  });
   await page.getByLabel("Nome utente").fill("browser-test");
   await page
     .getByLabel("Password", { exact: true })

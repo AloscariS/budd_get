@@ -55,9 +55,9 @@ type OverviewData = {
 };
 
 const metrics: { key: keyof Summary; title: string; icon: LucideIcon }[] = [
+  { key: "balance", title: "Risparmio netto", icon: Wallet },
   { key: "income", title: "Entrate", icon: ArrowDownLeft },
   { key: "expense", title: "Uscite", icon: ArrowUpRight },
-  { key: "balance", title: "Risparmio netto", icon: Wallet },
   { key: "savings_rate", title: "Tasso di risparmio", icon: Percent },
   {
     key: "daily_expense",
@@ -128,7 +128,7 @@ function OverviewCharts({
   };
   return (
     <div className="overview-charts">
-      <section className="card">
+      <section className="card trend-card">
         <SectionTitle
           title={
             granularity ? `Andamento per ${unit[granularity]}` : "Andamento"
@@ -317,7 +317,7 @@ export default function Overview({
       )}
       {data && (
         <>
-          <div className="stats overview-stats">
+          <div className="overview-stats">
             {metrics.map(({ key, title, icon: Icon }) => {
               const value = (data.current || zero)[key];
               return (
