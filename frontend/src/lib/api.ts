@@ -8,11 +8,22 @@ export type Group = {
 };
 export type CategoryRecord = {
   id: number;
-  group_id: number;
+  group_id: number | null;
+  kind: Group["kind"] | null;
   name: string;
   position: number;
 };
-export type Category = CategoryRecord & { group: Group };
+export type Category = CategoryRecord & { group?: Group; kind: Group["kind"] };
+export type DeletionPreview = {
+  name: string;
+  kind: Group["kind"];
+  members: Pick<Category, "id" | "name">[];
+  categories: number;
+  transactions: number;
+  budgets: number;
+  category_budgets: number;
+  revision: string;
+};
 export type Movement = {
   id: number;
   description: string;

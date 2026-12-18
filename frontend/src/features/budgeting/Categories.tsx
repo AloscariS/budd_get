@@ -9,7 +9,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { CategoryLabel, categoryPath } from "./catalog";
-import { api, type Category, type Group } from "../../lib/api";
+import {
+  api,
+  type Category,
+  type Group,
+  type DeletionPreview,
+} from "../../lib/api";
 import { CategoryRow, Empty, SectionTitle } from "./components";
 import type { Editor } from "./EntryEditor";
 
@@ -33,6 +38,7 @@ export default function Categories({
   const query = search.trim().toLocaleLowerCase("it");
   const matches = (name: string) =>
     name.toLocaleLowerCase("it").includes(query);
+  const standalone = cats.filter((c) => !c.group && matches(c.name));
   const panels = groups
     .map((group) => ({
       group,
@@ -44,17 +50,16 @@ export default function Categories({
   async function remove(item: Category | Group) {
     error("");
     try {
-      if ("group_id" in item) {
-        const counts = await api<{ transactions: number; budgets: number }>(
-          "/categories/" + item.id + "/deletion",
+      const category = "group_id" in item;
+      const path = category ? "/categories/" : "/groups/";
+      const counts = await api<DeletionPreview>(path + item.id + "/deletion");
+      const name = category ? categoryPath(item) : item.name;
+      if (counts.name !== name || counts.kind !== item.kind)
+        throw new Error(
+          "Il nome o il tipo è cambiato. Aggiorna la pagina prima di procedere.",
         );
-        edit({ type: "delete", value: item, counts });
-      } else {
-        const counts = await api<{ categories: number; budgets: number }>(
-          "/groups/" + item.id + "/deletion",
-        );
-        edit({ type: "deleteGroup", value: item, counts });
-      }
+      if (category) edit({ type: "delete", value: item, counts });
+      else edit({ type: "deleteGroup", value: item, counts });
     } catch (e) {
       error((e as Error).message);
     }
@@ -75,6 +80,14 @@ export default function Categories({
         </label>
         <button
           className="secondary"
+          onClick={() => edit({ type: "category" })}
+        >
+          <Plus size={17} />
+          Nuova categoria
+        </button>
+        <button
+          className="secondary"
+          disabled={!groups.length && !ordering}
           aria-pressed={ordering}
           onClick={() => {
             setSearch("");
@@ -158,13 +171,28 @@ export default function Categories({
           </section>
         ))}
       </div>
-      {!panels.length && (
+      {standalone.length > 0 && (
+        <section className="card standalone-panel">
+          <SectionTitle title="Senza gruppo" />
+          <div className="standalone-list">
+            {standalone.map((c) => (
+              <CategoryRow
+                key={c.id}
+                category={c}
+                edit={(value) => edit({ type: "category", value })}
+                remove={remove}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+      {!panels.length && !standalone.length && (
         <Empty
-          title={query ? "Nessun risultato" : "Nessun gruppo"}
+          title={query ? "Nessun risultato" : "Nessuna categoria"}
           text={
             query
               ? "Prova con un altro nome."
-              : "Crea un gruppo, scegli il tipo e aggiungi le categorie."
+              : "Crea una categoria o aggiungi un gruppo per organizzarne diverse."
           }
         />
       )}
@@ -221,7 +249,7 @@ function CategoryOrder({
           }}
         >
           <GripVertical size={17} />
-          <CategoryLabel category={item} />
+          <CategoryLabel category={item} compact />
           <button
             className="icon-button"
             disabled={busy || index === 0}

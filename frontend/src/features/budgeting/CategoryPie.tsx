@@ -18,21 +18,22 @@ const percent = new Intl.NumberFormat("it-IT", {
 function groupAmounts({ kind, categories, breakdown }: Props) {
   const amounts = new Map(breakdown.map((row) => [row.id, row.amount]));
   const groups = new Map<
-    number,
+    string,
     {
-      group: Group;
+      group?: Group;
       amount: number;
       parts: { id: number; name: string; amount: number }[];
     }
   >();
   for (const category of categories) {
-    const { group } = category;
+    const group = category.group?.system ? undefined : category.group;
+    const key = group ? "g" + group.id : "c" + category.id;
     const amount = amounts.get(category.id);
-    if (group.kind !== kind || !amount) continue;
-    const row = groups.get(group.id) ?? { group, amount: 0, parts: [] };
+    if (category.kind !== kind || !amount) continue;
+    const row = groups.get(key) ?? { group, amount: 0, parts: [] };
     row.amount += amount;
     row.parts.push({ id: category.id, name: categoryPath(category), amount });
-    groups.set(group.id, row);
+    groups.set(key, row);
   }
   return [...groups.values()].sort((a, b) => b.amount - a.amount);
 }
@@ -43,13 +44,14 @@ export default function CategoryPie(props: Props) {
   const total = groups.reduce((sum, group) => sum + group.amount, 0);
   const income = props.kind === "income";
   const slices = groups.flatMap(({ group, parts, amount }, index) => {
-    const open = expanded.includes(group.id);
+    const open = !!group && expanded.includes(group.id);
     const hue = ((income ? 163 : 225) + index * 137.5) % 360;
-    const items = open ? parts : [{ id: group.id, name: group.name, amount }];
+    const items =
+      open || !group ? parts : [{ id: group.id, name: group.name, amount }];
     return items.map((part, i) => ({
       ...part,
-      key: (open ? "c" : "g") + part.id,
-      color: group.color
+      key: (open || !group ? "c" : "g") + part.id,
+      color: group?.color
         ? i === 0
           ? group.color
           : "color-mix(in srgb," +
@@ -72,7 +74,7 @@ export default function CategoryPie(props: Props) {
       <SectionTitle
         title={income ? "Entrate per categoria" : "Uscite per categoria"}
         subtitle={
-          total
+          groups.some((row) => row.group)
             ? "Clicca sugli spicchi per espandere o richiudere i gruppi."
             : undefined
         }
@@ -96,11 +98,15 @@ export default function CategoryPie(props: Props) {
                   isAnimationActive={false}
                   onClick={(_, index) => {
                     const row = slices[index];
-                    toggle(row.group.id);
+                    if (row.group) toggle(row.group.id);
                   }}
                 >
                   {slices.map((row) => (
-                    <Cell key={row.key} cursor="pointer" fill={row.color} />
+                    <Cell
+                      key={row.key}
+                      cursor={row.group ? "pointer" : "default"}
+                      fill={row.color}
+                    />
                   ))}
                 </Pie>
                 <Tooltip
@@ -120,18 +126,22 @@ export default function CategoryPie(props: Props) {
               <li key={row.key}>
                 <i style={{ background: row.color }} />
 
-                <button
-                  className="pie-toggle"
-                  aria-expanded={row.open}
-                  onClick={() => toggle(row.group.id)}
-                >
-                  {row.open ? (
-                    <ChevronDown size={15} />
-                  ) : (
-                    <ChevronRight size={15} />
-                  )}
-                  <span style={groupStyle(row.group)}>{row.name}</span>
-                </button>
+                {row.group ? (
+                  <button
+                    className="pie-toggle"
+                    aria-expanded={row.open}
+                    onClick={() => row.group && toggle(row.group.id)}
+                  >
+                    {row.open ? (
+                      <ChevronDown size={15} />
+                    ) : (
+                      <ChevronRight size={15} />
+                    )}
+                    <span style={groupStyle(row.group)}>{row.name}</span>
+                  </button>
+                ) : (
+                  <span>{row.name}</span>
+                )}
 
                 <strong>{money(row.amount)}</strong>
                 <small>{percent.format(row.amount / total)}</small>

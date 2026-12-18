@@ -22,7 +22,7 @@ export default function MovementCategoryPicker({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(-1);
   useDismissible(open, panel, input, () => setOpen(false));
-  const options = categories.filter((c) => !c.group.system);
+  const options = categories.filter((c) => !c.group?.system);
   const results = options.filter((category) =>
     searchText(query.trim())
       .split(/\s+/)

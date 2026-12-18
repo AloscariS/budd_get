@@ -126,6 +126,13 @@ def category(client, name="Casa", group_id=None, kind="expense"):
     return response.json()["id"]
 
 
+def dissolve(client, group_id, action="ungroup", **options):
+    url = f"/api/groups/{group_id}"
+    preview = client.get(url + "/deletion").json()
+    body = dict(action=action, confirmed=True, revision=preview["revision"])
+    return client.request("DELETE", url, json={**body, **options})
+
+
 def movement(client, category_id, amount=12345):
     return client.post(
         "/api/transactions",
@@ -286,7 +293,12 @@ def test_category_deletion_policies(client, action):
         client.request(
             "DELETE",
             f"/api/categories/{child}",
-            json={"action": action, "target_id": target},
+            json={
+                "action": action,
+                "target_id": target,
+                "confirmed": True,
+                "revision": client.get(f"/api/categories/{child}/deletion").json()["revision"],
+            },
         ).status_code
         == 200
     )
@@ -325,7 +337,7 @@ def test_owner_isolation_move_and_rename(client):
     assert client.get(f"/api/transactions?group_ids={root}").json() == []
     assert client.get(f"/api/overview?group_ids={other}").json()["current"]["expense"] == 12444
     assert client.get(f"/api/overview?category_ids={child}").json()["current"]["expense"] == 12345
-    assert client.delete(f"/api/groups/{root}").status_code == 200
+    assert dissolve(client, root).status_code == 200
     login(client, "bob")
     assert client.get("/api/categories").json() == []
     assert client.get("/api/groups").json() == []
@@ -364,8 +376,9 @@ def test_budget_ownership_after_move(client):
         == 200
     )
     assert [b["actual_cents"] for b in report(client)["budgets"]] == [0, 12345, 12345]
-    assert client.get(f"/api/groups/{first}/deletion").json() == dict(categories=0, budgets=1)
-    assert client.delete(f"/api/groups/{first}").status_code == 200
+    preview = client.get(f"/api/groups/{first}/deletion").json()
+    assert preview["categories"] == 0 and preview["budgets"] == 1
+    assert dissolve(client, first).status_code == 200
     assert len(report(client)["budgets"]) == 2
 
 
@@ -435,3 +448,114 @@ def test_reorder_only_complete_owned_groups(client):
     assert [row["id"] for row in rows if row["group_id"] == home] == [b, a]
     login(client, "bob")
     assert client.put(url, json={"ids": [a, b]}).status_code == 404
+
+
+def test_standalone_categories_keep_sign_filters_and_independent_budgets(client):
+    login(client)
+    expense = category(client, "Auto")
+    payload = dict(name="Premio", kind="income")
+    standalone = client.post("/api/categories", json=payload).json()
+    assert standalone["group_id"] is None
+    cid = standalone["id"]
+    assert client.post("/api/categories", json=payload).status_code == 409
+    for target in [expense, cid]:
+        client.put("/api/budgets", json=dict(category_id=target, month="2026-12", amount_cents=0))
+    movement(client, expense, 70)
+    result = movement(client, cid, 170).json()
+    assert [b["category_id"] for b in result["alerts"]] == [cid]
+    assert report(client)["balance"] == 100
+    assert report(client)["ungrouped"][0]["amount"] == 170
+    assert client.get("/api/overview?kind=income").json()["current"]["income"] == 170
+    assert len(client.get(f"/api/transactions?category_ids={cid}").json()) == 1
+    assert (
+        client.put(f"/api/categories/{cid}", json=dict(name="Premio", kind="expense")).status_code
+        == 409
+    )
+    salary = group(client, "Lavoro", "income")
+    assert (
+        client.put(f"/api/categories/{cid}", json=dict(name="Premio", group_id=salary)).status_code
+        == 200
+    )
+    assert client.put(f"/api/categories/{cid}", json=payload).status_code == 200
+    assert report(client)["income"] == 170
+    login(client, "bob")
+    assert client.post("/api/categories", json=payload).status_code == 200
+    assert client.get(f"/api/transactions?category_ids={cid}").json() == []
+
+
+@pytest.mark.parametrize("action", ["transfer", "ungroup", "unknown", "delete"])
+def test_group_removal_policies(client, action):
+    login(client)
+    source = group(client, "Lavoro", "income")
+    a, b = category(client, "Premio", source), category(client, "Paga", source)
+    movement(client, a, 150)
+    movement(client, b, 350)
+    for scope in [dict(group_id=source), dict(category_id=a)]:
+        client.put("/api/budgets", json={**scope, "month": "2026-12", "amount_cents": 0})
+    preview = client.get(f"/api/groups/{source}/deletion").json()
+    assert preview["transactions"] == 2 and preview["category_budgets"] == 1
+    if action == "transfer":
+        first, second = group(client, "Bonus", "income"), group(client, "Stipendio", "income")
+        result = dissolve(client, source, action, destinations={a: first, b: second})
+    elif action == "ungroup":
+        result = dissolve(client, source)
+    else:
+        result = dissolve(client, source, "delete", movements=action)
+    assert result.status_code == 200, result.text
+    data = report(client)
+    assert data["income"] == (0 if action == "delete" else 500)
+    assert data["expense"] == 0
+    assert len(data["budgets"]) == int(action in ("transfer", "ungroup"))
+    assert not any(g["id"] == source for g in client.get("/api/groups").json())
+    cats = client.get("/api/categories").json()
+    if action == "transfer":
+        assert {c["id"]: c["group_id"] for c in cats} == {a: first, b: second}
+    elif action == "ungroup":
+        assert all(c["group_id"] is None and c["kind"] == "income" for c in cats)
+    elif action == "unknown":
+        assert len(cats) == 1 and cats[0]["name"] == "Senza categoria"
+    else:
+        assert not cats
+
+
+def test_category_deletion_requires_current_confirmation(client):
+    login(client)
+    cat = client.post("/api/categories", json=dict(name="Sport", kind="expense")).json()
+    url = f"/api/categories/{cat['id']}"
+    transaction = movement(client, cat["id"]).json()
+    preview = client.get(url + "/deletion").json()
+    payload = dict(action="delete", revision=preview["revision"])
+    assert client.request("DELETE", url, json=payload).status_code == 422
+    payload["confirmed"] = True
+    transaction["amount_cents"] = 100
+    assert client.put(f"/api/transactions/{transaction['id']}", json=transaction).status_code == 200
+    assert client.request("DELETE", url, json=payload).status_code == 409
+    assert report(client)["expense"] == 100
+    payload["revision"] = client.get(url + "/deletion").json()["revision"]
+    assert client.request("DELETE", url, json=payload).status_code == 200
+    assert report(client)["expense"] == 0
+
+
+def test_invalid_or_stale_group_deletion_is_atomic(client):
+    login(client, "bob")
+    foreign = group(client)
+    login(client)
+    source = group(client)
+    a, b = category(client, "A", source), category(client, "B", source)
+    other = group(client, "Altro")
+    category(client, "B", other)
+    wrong = group(client, "Lavoro", "income")
+    url = f"/api/groups/{source}"
+    revision = client.get(url + "/deletion").json()["revision"]
+    movement(client, a)
+    assert dissolve(client, source, revision=revision).status_code == 409
+    assert dissolve(client, source, confirmed=False).status_code == 422
+    assert dissolve(client, source, "delete").status_code == 422
+    assert dissolve(client, source, "transfer", destinations={a: other}).status_code == 422
+    for target, status in [(foreign, 404), (source, 409), (wrong, 409), (other, 409)]:
+        response = dissolve(client, source, "transfer", destinations={a: other, b: target})
+        assert response.status_code == status
+    client.post("/api/categories", json=dict(name="b", kind="expense"))
+    assert dissolve(client, source).status_code == 409
+    assert client.get(url + "/deletion").json()["categories"] == 2
+    assert report(client)["expense"] == 12345

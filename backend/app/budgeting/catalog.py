@@ -1,5 +1,7 @@
 """Owner-scoped group and category operations."""
 
+from hashlib import sha256
+
 from fastapi import HTTPException
 from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -33,18 +35,22 @@ class Catalog:
         return group
 
     def category(self, category_id, *, allow_system=False):
-        """Resolve an owned category and the group that defines its kind."""
+        """Resolve an owned category and its optional group."""
         item = self.db.scalar(self._owned(Category).where(Category.id == category_id))
         if not item:
             raise HTTPException(404, "Categoria non trovata")
-        return item, self.group(item.group_id, allow_system=allow_system)
+        group = self.group(item.group_id, allow_system=allow_system) if item.group_id else None
+        return item, group
 
     def _persist(self, item):
+        name = item.name
         self.db.add(item)
         try:
             self.db.flush()
         except IntegrityError as exc:
-            raise HTTPException(409, "Nome già utilizzato o gruppo non più disponibile.") from exc
+            raise HTTPException(
+                409, f"Nome “{name}” già utilizzato o gruppo non più disponibile."
+            ) from exc
         return item
 
     def _has_activity(self, ids):
@@ -71,7 +77,8 @@ class Catalog:
             )
             if self._group_budgets(group_id) or self._has_activity(ids):
                 raise HTTPException(
-                    409, "Non puoi cambiare il tipo di un gruppo con movimenti o budget."
+                    409,
+                    f"Non puoi cambiare il tipo del gruppo “{group.name}” con movimenti o budget.",
                 )
         group.name = data.name
         group.kind = data.kind
@@ -81,29 +88,39 @@ class Catalog:
 
     def save_category(self, data, category_id=None):
         """Rename or move a category, keeping its ID, movements and budgets."""
-        group = self.group(data.group_id)
+        group = self.group(data.group_id) if data.group_id else None
         if category_id is None:
             category = Category(user_id=self.user_id)
         else:
             category, source = self.category(category_id)
-            if source.kind != group.kind and self._has_activity([category_id]):
+            before = source.kind if source else category.kind
+            after = group.kind if group else data.kind
+            if before != after and self._has_activity([category_id]):
                 raise HTTPException(
-                    409, "Con movimenti o budget puoi scegliere solo un gruppo dello stesso tipo."
+                    409, f"Non puoi cambiare il tipo di “{category.name}” con movimenti o budget."
                 )
-        if category.group_id != group.id:
-            last = self.db.scalar(
-                select(func.max(Category.position)).where(
-                    Category.user_id == self.user_id, Category.group_id == group.id
-                )
-            )
-            category.position = 0 if last is None else last + 1
-        category.group_id = group.id
+        if category_id is None or category.group_id != data.group_id:
+            category.position = self._next_position(data.group_id)
+        category.group_id = data.group_id
+        category.kind = data.kind
         category.name = data.name
         return self._persist(category)
 
+    def _next_position(self, group_id):
+        last = self.db.scalar(
+            select(func.max(Category.position)).where(
+                Category.user_id == self.user_id, Category.group_id == group_id
+            )
+        )
+        return 0 if last is None else last + 1
+
     def _members(self, group_id):
         self.group(group_id)
-        return self.db.scalars(self._owned(Category).where(Category.group_id == group_id)).all()
+        return self.db.scalars(
+            self._owned(Category)
+            .where(Category.group_id == group_id)
+            .order_by(Category.position, Category.id)
+        ).all()
 
     def reorder(self, group_id, ids):
         """Apply one complete permutation of the current group."""
@@ -114,33 +131,111 @@ class Catalog:
             members[category_id].position = position
 
     def preview_group(self, group_id):
-        """Count categories and direct group targets before deletion."""
+        """Describe the exact records affected by the group removal."""
+        group = self.group(group_id)
+        members = self._members(group_id)
+        return self._preview(group.name, group.kind, members, group_id)
+
+    def preview_category(self, category_id):
+        """Describe the exact records affected by a category deletion."""
+        category, group = self.category(category_id)
+        name = f"{group.name}/{category.name}" if group else category.name
+        return self._preview(name, group.kind if group else category.kind, [category])
+
+    def _preview(self, name, kind, members, group_id=None):
+        items = [{"id": c.id, "name": c.name} for c in members]
+        ids = [c.id for c in members]
+        revision = sha256(repr((group_id, name, kind, items)).encode())
+        counts = {"transactions": 0, "category_budgets": 0, "budgets": 0}
+        for model in (Transaction, Budget):
+            target = model.category_id.in_(ids)
+            if model is Budget and group_id is not None:
+                target = target | (Budget.group_id == group_id)
+            records = select(model.__table__).where(model.user_id == self.user_id, target)
+            for record in self.db.execute(records.order_by(model.id)):
+                key = model.__tablename__
+                if model is Budget and group_id is not None and record.category_id:
+                    key = "category_budgets"
+                counts[key] += 1
+                revision.update(repr((key, tuple(record))).encode())
         return {
-            "categories": len(self._members(group_id)),
-            "budgets": self._group_budgets(group_id),
+            **counts,
+            "name": name,
+            "kind": kind,
+            "members": items,
+            "categories": len(items),
+            "revision": revision.hexdigest(),
         }
 
-    def remove_group(self, group_id):
-        """Delete only an empty group, including any remaining group budgets."""
+    def _check_revision(self, model, item_id, revision):
+        # Acquire the SQLite write lock before rechecking the preview.
+        self.db.execute(
+            update(model)
+            .where(model.user_id == self.user_id, model.id == item_id)
+            .values(position=model.position)
+        )
+        preview = self.preview_group(item_id) if model is Group else self.preview_category(item_id)
+        if revision != preview["revision"]:
+            raise HTTPException(
+                409,
+                f"I dati di “{preview['name']}” sono cambiati. Riapri la conferma di eliminazione.",
+            )
+
+    def _relocate(self, group, members, data):
+        if data.action == "transfer" and set(data.destinations) != {c.id for c in members}:
+            raise HTTPException(
+                422, f"Scegli una destinazione per ogni categoria di “{group.name}”."
+            )
+        destinations = {}
+        for group_id in set(data.destinations.values()):
+            destination = self.group(group_id)
+            if destination.id == group.id or destination.kind != group.kind:
+                raise HTTPException(
+                    409, f"“{destination.name}” non è una destinazione valida per “{group.name}”."
+                )
+            destinations[group_id] = destination
+        positions = {}
+        for category in members:
+            target_id = data.destinations.get(category.id)
+            if target_id not in positions:
+                positions[target_id] = self._next_position(target_id)
+            conflict = self.db.scalar(
+                self._owned(Category).where(
+                    Category.group_id == target_id, Category.name_key == category.name_key
+                )
+            )
+            if conflict:
+                where = (
+                    f"nel gruppo “{destinations[target_id].name}”"
+                    if target_id
+                    else "tra le categorie senza gruppo"
+                )
+                raise HTTPException(
+                    409,
+                    f"“{category.name}” esiste già {where}. Rinomina una delle due categorie prima di procedere.",
+                )
+            category.group_id = target_id
+            category.kind = None if target_id else group.kind
+            category.position = positions[target_id]
+            positions[target_id] += 1
+        self.db.flush()
+
+    def remove_group(self, group_id, data):
+        """Execute a confirmed, current plan atomically for one owner's group."""
+        if data is None:
+            group = self.group(group_id)
+            raise HTTPException(409, f"Conferma l’eliminazione del gruppo “{group.name}”.")
+        self._check_revision(Group, group_id, data.revision)
         group = self.group(group_id)
-        if self._members(group_id):
-            raise HTTPException(409, "Sposta o elimina prima le categorie del gruppo.")
+        members = self._members(group_id)
+        if data.action == "delete":
+            self._delete_categories([c.id for c in members], group.kind, data.movements)
+        else:
+            self._relocate(group, members, data)
         self.db.execute(
             delete(Budget).where(Budget.user_id == self.user_id, Budget.group_id == group_id)
         )
         self.db.delete(group)
-
-    def preview_category(self, category_id):
-        """Count records affected by a category deletion."""
-        self.category(category_id)
-        return {
-            model.__tablename__: self.db.scalar(
-                select(func.count(model.id)).where(
-                    model.user_id == self.user_id, model.category_id == category_id
-                )
-            )
-            for model in (Transaction, Budget)
-        }
 
     def _fallback(self, kind):
         group = self.db.scalar(self._owned(Group).where(Group.system.is_(True), Group.kind == kind))
@@ -161,19 +256,33 @@ class Catalog:
 
     def remove_category(self, category_id, data):
         """Apply the explicit deletion policy atomically, preserving movement signs."""
+        self._check_revision(Category, category_id, data.revision)
         category, group = self.category(category_id)
-        owned = (Transaction.user_id == self.user_id, Transaction.category_id == category_id)
-        if data.action == "delete":
+        kind = group.kind if group else category.kind
+        target_id = None
+        if data.action == "reassign":
+            target, destination = self.category(data.target_id)
+            target_kind = destination.kind if destination else target.kind
+            if target.id == category.id or target_kind != kind:
+                raise HTTPException(
+                    409, f"Scegli un’altra categoria dello stesso tipo di “{category.name}”."
+                )
+            target_id = target.id
+        self._delete_categories([category.id], kind, data.action, target_id)
+
+    def _delete_categories(self, ids, kind, action, target_id=None):
+        if not ids:
+            return
+        owned = (Transaction.user_id == self.user_id, Transaction.category_id.in_(ids))
+        if action == "delete":
             self.db.execute(delete(Transaction).where(*owned))
-        else:
-            if data.action == "unknown":
-                target = self._fallback(group.kind)
-            else:
-                target, destination = self.category(data.target_id)
-                if target.id == category.id or destination.kind != group.kind:
-                    raise HTTPException(409, "Scegli un’altra categoria dello stesso tipo")
-            self.db.execute(update(Transaction).where(*owned).values(category_id=target.id))
+        elif self.db.scalar(select(exists().where(*owned))):
+            if action == "unknown":
+                target_id = self._fallback(kind).id
+            self.db.execute(update(Transaction).where(*owned).values(category_id=target_id))
         self.db.execute(
-            delete(Budget).where(Budget.user_id == self.user_id, Budget.category_id == category_id)
+            delete(Budget).where(Budget.user_id == self.user_id, Budget.category_id.in_(ids))
         )
-        self.db.delete(category)
+        self.db.execute(
+            delete(Category).where(Category.user_id == self.user_id, Category.id.in_(ids))
+        )

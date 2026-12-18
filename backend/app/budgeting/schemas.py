@@ -23,7 +23,15 @@ class GroupInput(NamedInput):
 
 
 class CategoryInput(NamedInput):
-    group_id: int = Field(gt=0, strict=True)
+    group_id: int | None = Field(default=None, gt=0, strict=True)
+    kind: Literal["income", "expense"] | None = None
+
+    @model_validator(mode="after")
+    def validate_kind(self):
+        """Require one source of truth for the category's sign."""
+        if (self.group_id is None) == (self.kind is None):
+            raise ValueError("Scegli un gruppo oppure il tipo della categoria senza gruppo")
+        return self
 
 
 class CategoryView(CategoryInput):
@@ -98,7 +106,28 @@ class CategoryOrder(BaseModel):
     ids: list[int] = Field(min_length=2)
 
 
-class DeleteCategory(BaseModel):
+class ConfirmedDeletion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmed: Literal[True]
+    revision: str
+
+
+class DeleteGroup(ConfirmedDeletion):
+    action: Literal["transfer", "ungroup", "delete"]
+    destinations: dict[int, int] = Field(default_factory=dict)
+    movements: Literal["unknown", "delete"] | None = None
+
+    @model_validator(mode="after")
+    def validate_policy(self):
+        """Require explicit movement handling only when deleting categories."""
+        if (self.action == "delete") != (self.movements is not None):
+            raise ValueError("Specifica come gestire i movimenti delle categorie da eliminare")
+        if self.destinations and self.action != "transfer":
+            raise ValueError("Destinazioni non previste")
+        return self
+
+
+class DeleteCategory(ConfirmedDeletion):
     action: Literal["reassign", "delete", "unknown"]
     target_id: int | None = None
 

@@ -64,7 +64,7 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page
     .getByRole("searchbox", { name: "Cerca categorie" })
     .fill("Affitto");
-  await expect(page.getByText("Casa/Affitto", { exact: true })).toBeVisible();
+  await expect(page.getByText("Affitto", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Vuoto" })).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Cerca categorie" }).fill("");
   await page.getByRole("button", { name: "Movimenti", exact: true }).click();

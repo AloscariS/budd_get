@@ -297,6 +297,24 @@ export default function MovementFilters({
           </button>
           {categoryOpen && (
             <div id={categoryId} className="card overview-category-options">
+              {categories
+                .filter((c) => !c.group)
+                .map((c) => (
+                  <label key={c.id} className="check-inline">
+                    <input
+                      type="checkbox"
+                      checked={validIds.includes(c.id)}
+                      onChange={(event) =>
+                        setCategoryIds(
+                          event.target.checked
+                            ? [...validIds, c.id]
+                            : validIds.filter((id) => id !== c.id),
+                        )
+                      }
+                    />
+                    <CategoryLabel category={c} />
+                  </label>
+                ))}
               {groups.map((group) => {
                 const checked = validGroups.includes(group.id);
                 const members = categories.filter(
@@ -358,7 +376,7 @@ export default function MovementFilters({
                   </div>
                 );
               })}
-              {!groups.length && <p>Nessuna categoria disponibile.</p>}
+              {!categories.length && <p>Nessuna categoria disponibile.</p>}
             </div>
           )}
         </div>

@@ -8,6 +8,7 @@ import {
   categoryPath,
   groupStyle,
 } from "./catalog";
+import MovementExport from "./MovementExport";
 import EntryEditor, { type Editor } from "./EntryEditor";
 import Overview from "./Overview";
 import MovementFilters, { useMovementFilters } from "./MovementFilters";
@@ -75,7 +76,7 @@ export default function BudgetApp() {
   });
   const cats = categories.data?.categories ?? [];
   const groups = categories.data?.groups.filter((g) => !g.system) ?? [];
-  const visibleCategories = cats.filter((c) => !c.group.system);
+  const visibleCategories = cats.filter((c) => !c.group?.system);
   const overviewFilters = useMovementFilters(visibleCategories, groups);
   const savedFilters = useMovementFilters(visibleCategories, groups);
   const linkedFilters = useMovementFilters(visibleCategories, groups);
@@ -188,7 +189,9 @@ export default function BudgetApp() {
             name: [data.get("emoji"), String(data.get("name")).trim()]
               .filter(Boolean)
               .join(" "),
-            group_id: Number(data.get("group")),
+            ...(data.get("group")
+              ? { group_id: Number(data.get("group")) }
+              : { kind: data.get("kind") }),
           },
         );
       if (editor?.type === "budget") {
@@ -208,11 +211,30 @@ export default function BudgetApp() {
         setMonth(period.start.slice(0, 7));
         setRange(period);
       }
-      if (editor?.type === "deleteGroup")
-        await write("/groups/" + editor.value.id, "DELETE");
+      if (editor?.type === "deleteGroup") {
+        const action = data.get("action");
+        const destinations =
+          action === "transfer"
+            ? Object.fromEntries(
+                editor.counts.members.map((c) => [
+                  c.id,
+                  Number(data.get("destination-" + c.id)),
+                ]),
+              )
+            : {};
+        await write("/groups/" + editor.value.id, "DELETE", {
+          action,
+          destinations,
+          movements: data.get("movements"),
+          confirmed: data.has("confirmed"),
+          revision: editor.counts.revision,
+        });
+      }
       if (editor?.type === "delete")
         await write(`/categories/${editor.value.id}`, "DELETE", {
           action: data.get("action"),
+          confirmed: true,
+          revision: editor.counts.revision,
           target_id: data.get("target") ? Number(data.get("target")) : null,
         });
     });
@@ -304,7 +326,7 @@ export default function BudgetApp() {
         <tbody>
           {items.map((t) => {
             const category = byCategory.get(t.category_id);
-            const income = category?.group.kind === "income";
+            const income = category?.kind === "income";
             const toggle = () =>
               setSelected((ids) =>
                 ids.includes(t.id)
@@ -363,7 +385,11 @@ export default function BudgetApp() {
                     aria-label={`Elimina ${t.description}`}
                     onClick={(event) => {
                       event.stopPropagation();
-                      if (confirm(`Eliminare il movimento “${t.description}”?`))
+                      if (
+                        confirm(
+                          `Eliminare il movimento “${t.description}”${category ? " di “" + categoryPath(category) + "”" : ""}?`,
+                        )
+                      )
                         void run(() =>
                           write(`/transactions/${t.id}`, "DELETE"),
                         );
@@ -588,21 +614,38 @@ export default function BudgetApp() {
                 <SectionTitle
                   title="I tuoi movimenti"
                   action={
-                    <button
-                      type="button"
-                      className="icon-button selection-toggle"
-                      aria-label="Seleziona movimenti"
-                      aria-pressed={selecting}
-                      title={
-                        selecting ? "Annulla selezione" : "Seleziona movimenti"
-                      }
-                      onClick={() => {
-                        setSelecting(!selecting);
-                        setSelected([]);
-                      }}
-                    >
-                      <SquareCheck size={21} />
-                    </button>
+                    <div className="movement-actions">
+                      <MovementExport
+                        items={
+                          movements.isFetching || movements.isError
+                            ? []
+                            : (movements.data ?? [])
+                        }
+                        categories={byCategory}
+                        period={
+                          movementFilters.selection.preset === "all"
+                            ? movementBounds.data
+                            : movementFilters.selection.period
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="icon-button selection-toggle"
+                        aria-label="Seleziona movimenti"
+                        aria-pressed={selecting}
+                        title={
+                          selecting
+                            ? "Annulla selezione"
+                            : "Seleziona movimenti"
+                        }
+                        onClick={() => {
+                          setSelecting(!selecting);
+                          setSelected([]);
+                        }}
+                      >
+                        <SquareCheck size={21} />
+                      </button>
+                    </div>
                   }
                 />
                 {selecting && (
@@ -703,7 +746,7 @@ export default function BudgetApp() {
                         onClick={() => {
                           if (
                             confirm(
-                              "Rimuovere questo budget e il relativo confronto?",
+                              `Rimuovere il budget ${b.name ? "“" + b.name + "” " : ""}per “${budgetTarget(b).name}” (${periodLabel(b)})?`,
                             )
                           )
                             void run(() => write(`/budgets/${b.id}`, "DELETE"));

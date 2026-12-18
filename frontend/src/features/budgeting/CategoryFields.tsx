@@ -133,10 +133,11 @@ export default function CategoryFields({
           name="group"
           aria-label="Gruppo"
           value={groupId ?? ""}
-          required
-          onChange={(event) => setGroupId(Number(event.target.value))}
+          onChange={(event) =>
+            setGroupId(Number(event.target.value) || undefined)
+          }
         >
-          <option value="">Scegli un gruppo</option>
+          <option value="">Senza gruppo</option>
           {groups.map((g) => (
             <option style={groupStyle(g)} key={g.id} value={g.id}>
               {g.name} · {g.kind === "income" ? "Entrata" : "Uscita"}
@@ -144,13 +145,29 @@ export default function CategoryFields({
           ))}
         </select>
       </label>
-      {value && selected && value.group_id !== selected.id && (
+      {!selected && <KindField kind={value?.kind} />}
+      {value && value.group_id !== (selected?.id ?? null) && (
         <small>
-          Lo spostamento aggiorna anche i movimenti storici e i confronti dei
-          due gruppi. I budget della categoria la seguono.
+          Lo spostamento aggiorna anche i movimenti storici. I budget della
+          categoria la seguono.
         </small>
       )}
     </>
+  );
+}
+
+function KindField({ kind }: { kind?: Group["kind"] }) {
+  return (
+    <label>
+      Tipo
+      <select name="kind" aria-label="Tipo" required defaultValue={kind ?? ""}>
+        <option value="" disabled>
+          Scegli il tipo
+        </option>
+        <option value="expense">Uscita</option>
+        <option value="income">Entrata</option>
+      </select>
+    </label>
   );
 }
 
@@ -169,21 +186,7 @@ export function GroupFields({ value }: { value?: Group }) {
           placeholder="Es. Casa"
         />
       </label>
-      <label>
-        Tipo
-        <select
-          name="kind"
-          aria-label="Tipo"
-          required
-          defaultValue={value?.kind ?? ""}
-        >
-          <option value="" disabled>
-            Scegli il tipo
-          </option>
-          <option value="expense">Uscita</option>
-          <option value="income">Entrata</option>
-        </select>
-      </label>
+      <KindField kind={value?.kind} />
       {value && (
         <small>
           Puoi cambiare il tipo solo se il gruppo e le sue categorie non hanno

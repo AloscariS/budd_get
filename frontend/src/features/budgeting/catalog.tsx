@@ -13,14 +13,17 @@ export async function fetchCatalog() {
   ]);
   const byId = new Map(groups.map((group) => [group.id, group]));
   const categories = records.map((record) => {
-    const group = byId.get(record.group_id);
-    if (!group) throw new Error("Il gruppo è cambiato. Aggiorna la pagina.");
-    return { ...record, group };
+    const group =
+      record.group_id === null ? undefined : byId.get(record.group_id);
+    const kind = group?.kind ?? record.kind;
+    if (!kind) throw new Error("Il gruppo è cambiato. Aggiorna la pagina.");
+    return { ...record, group, kind };
   });
   return { groups, categories };
 }
 
 export function categoryPath(category: Category) {
+  if (!category.group || category.group.system) return category.name;
   return category.group.name + "/" + category.name;
 }
 
@@ -34,10 +37,16 @@ export function groupStyle(group?: Group): CSSProperties | undefined {
   };
 }
 
-export function CategoryLabel({ category }: { category: Category }) {
+export function CategoryLabel({
+  category,
+  compact,
+}: {
+  category: Category;
+  compact?: boolean;
+}) {
   return (
     <span className="tag" style={groupStyle(category.group)}>
-      {categoryPath(category)}
+      {compact ? category.name : categoryPath(category)}
     </span>
   );
 }

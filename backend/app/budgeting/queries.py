@@ -2,7 +2,7 @@
 
 from calendar import monthrange
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from app.budgeting.models import Budget, Category, Group, Transaction
 
@@ -16,16 +16,18 @@ def movement_bounds(db, user_id):
     ).one()
 
 
+movement_kind = func.coalesce(Group.kind, Category.kind)
+
+
 def filtered_movements(user_id, start, end, *, group_ids, category_ids, kind, recurring):
     """Build the same owned movement query for the list and the overview."""
     statement = (
         select(Transaction)
         .join(Category, Transaction.category_id == Category.id)
-        .join(Group, Category.group_id == Group.id)
+        .outerjoin(Group, and_(Category.group_id == Group.id, Group.user_id == user_id))
         .where(
             Transaction.user_id == user_id,
             Category.user_id == user_id,
-            Group.user_id == user_id,
         )
     )
     if start is not None:
@@ -35,7 +37,7 @@ def filtered_movements(user_id, start, end, *, group_ids, category_ids, kind, re
             or_(Category.id.in_(category_ids or []), Group.id.in_(group_ids or []))
         )
     if kind is not None:
-        statement = statement.where(Group.kind == kind)
+        statement = statement.where(movement_kind == kind)
     if recurring is not None:
         statement = statement.where(Transaction.recurring == recurring)
     return statement.order_by(Transaction.date.desc(), Transaction.id.desc())
@@ -59,9 +61,10 @@ def budget_comparisons(db, user_id, start, end, category_id=None, group_id=None)
         Budget.user_id == user_id, Budget.start <= end, Budget.end >= start
     )
     if category_id is not None:
-        statement = statement.where(
-            or_(Budget.category_id == category_id, Budget.group_id == group_id)
-        )
+        target = Budget.category_id == category_id
+        if group_id is not None:
+            target = or_(target, Budget.group_id == group_id)
+        statement = statement.where(target)
     comparisons = []
     for budget, amount in db.execute(statement.order_by(Budget.start, Budget.id)):
         first = budget.start
@@ -101,27 +104,30 @@ def report(db, user_id, start, end):
         user_id, start, end, group_ids=None, category_ids=None, kind=None, recurring=None
     )
     totals = {"income": 0, "expense": 0}
-    by_group, by_month = {}, {}
-    for movement, group in db.execute(movements.add_columns(Group)):
-        totals[group.kind] += movement.amount_cents
-        summary = by_group.setdefault(
-            group.id,
+    by_group, standalone, by_month = {}, {}, {}
+    for movement, group, category in db.execute(movements.add_columns(Group, Category)):
+        item = group or category
+        totals[item.kind] += movement.amount_cents
+        bucket = by_group if group else standalone
+        summary = bucket.setdefault(
+            item.id,
             {
-                "id": group.id,
-                "name": group.name,
-                "kind": group.kind,
-                "color": group.color,
+                "id": item.id,
+                "name": item.name,
+                "kind": item.kind,
+                "color": group.color if group else None,
                 "amount": 0,
             },
         )
         summary["amount"] += movement.amount_cents
         month = movement.date.isoformat()[:7]
         row = by_month.setdefault(month, {"month": month, "income": 0, "expense": 0})
-        row[group.kind] += movement.amount_cents
+        row[item.kind] += movement.amount_cents
     return {
         **totals,
         "balance": totals["income"] - totals["expense"],
         "groups": list(by_group.values()),
+        "ungrouped": list(standalone.values()),
         "months": sorted(by_month.values(), key=lambda row: row["month"]),
         "budgets": budget_comparisons(db, user_id, start, end),
     }

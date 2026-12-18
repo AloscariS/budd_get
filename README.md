@@ -128,7 +128,9 @@ Risultato atteso: `Account updated. You can now sign in.`
 Apri **[http://localhost:3000](http://localhost:3000)** e accedi con il tuo account.
 Usa proprio `localhost`, non `127.0.0.1`, perché l’origine deve coincidere con `.env`.
 
-1. Apri **Categorie → Nuovo gruppo**, scegli il tipo e, se vuoi, un colore.
+1. In **Categorie → Nuova categoria** puoi lasciare **Senza gruppo** e scegliere
+   Entrata o Uscita. Per raggruppare più categorie, usa **Nuovo gruppo** e scegli
+   il tipo e, se vuoi, un colore.
 2. Usa **+** sul gruppo per aggiungere una categoria. I gruppi vuoti non
    compaiono nel selettore dei movimenti.
 3. Premi **Nuovo movimento**, scegli categoria e importo e salva. La data viene
@@ -145,6 +147,10 @@ Usa proprio `localhost`, non `127.0.0.1`, perché l’origine deve coincidere co
    per la categoria e il suo gruppo. Il confronto copre sempre l’intero periodo.
 6. In **Categorie → Riordina categorie**, trascina le righe o usa le frecce.
    Il nuovo ordine viene salvato a ogni spostamento.
+7. In **Movimenti**, scegli un periodo e premi l’icona di download in **I tuoi
+   movimenti**. Scegli **CSV** o **HTML**. Il file include tutti i risultati dei
+   filtri attivi, anche se hai selezionato solo alcune righe. Le uscite hanno
+   segno negativo. Il CSV usa il punto e virgola e la virgola decimale.
 
 Per modificare un movimento, premi la sua riga. Per rinominare o spostare una
 categoria, premi la riga in **Categorie** e scegli il gruppo. Lo storico e i
@@ -153,8 +159,14 @@ La matita sul gruppo permette di cambiarne nome, colore e tipo. Per proteggere
 lo storico, il cambio di tipo e lo spostamento tra tipi diversi sono consentiti
 solo in assenza di movimenti e budget interessati.
 
-Puoi eliminare solo gruppi vuoti. La conferma mostra i budget che saranno
-rimossi. Per una categoria scegli se eliminare i movimenti, riassegnarli
+Quando elimini un gruppo puoi trasferire ciascuna categoria a un gruppo dello
+stesso tipo, mantenerle tutte senza gruppo oppure eliminarle. In caso di
+omonimia nella destinazione, rinomina prima una delle categorie. I budget del
+gruppo vengono rimossi, quelli delle categorie rimangono finché le conservi.
+Se elimini anche le categorie, scegli se tenere i movimenti senza categoria
+oppure eliminarli definitivamente. Controlla il riepilogo prima di confermare.
+
+Quando elimini una singola categoria puoi eliminare i movimenti, riassegnarli
 a un’altra categoria dello stesso tipo o lasciarli senza categoria. In questo
 caso il sistema conserva il segno originale in un gruppo protetto.
 
@@ -166,6 +178,7 @@ budget a livello di gruppo. Se esistono anche movimenti diretti, conserva una
 categoria dedicata con il nome e l’ID originali. Le categorie autonome e i loro
 budget rimangono associati, nei gruppi **Altre entrate** o **Altre uscite**.
 Le categorie di sistema restano separate per tipo.
+La migrazione `0006` rende facoltativo il gruppo senza cambiare le associazioni esistenti.
 
 La migrazione rimuove emoji e barre dai nomi dei gruppi e distingue gli
 omonimi nello stesso ambito con suffissi numerici. Conserva nel campo

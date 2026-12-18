@@ -3,8 +3,7 @@
 from calendar import monthrange
 from datetime import date
 
-from app.budgeting.models import Group
-from app.budgeting.queries import filtered_movements, movement_bounds
+from app.budgeting.queries import filtered_movements, movement_bounds, movement_kind
 from app.budgeting.schemas import TransactionView
 
 
@@ -130,7 +129,7 @@ def overview(
     totals = {"income": 0, "expense": 0}
     previous = totals.copy()
     direct, recent = {}, []
-    for movement, kind in db.execute(movements.add_columns(Group.kind)):
+    for movement, kind in db.execute(movements.add_columns(movement_kind)):
         if movement.date < start:
             previous[kind] += movement.amount_cents
             continue

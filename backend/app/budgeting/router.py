@@ -20,6 +20,7 @@ from app.budgeting.schemas import (
     CategoryOrder,
     CategoryView,
     DeleteCategory,
+    DeleteGroup,
     GroupInput,
     GroupView,
     SavedTransaction,
@@ -91,11 +92,12 @@ def preview_group(
 @router.delete("/groups/{group_id}")
 def delete_group(
     group_id: int,
+    data: DeleteGroup | None = None,
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
-    """Delete an empty group and its targets."""
-    Catalog(db, user.id).remove_group(group_id)
+    """Resolve category and movement choices before removing a group."""
+    Catalog(db, user.id).remove_group(group_id, data)
     return {"ok": True}
 
 

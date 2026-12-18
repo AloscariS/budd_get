@@ -198,6 +198,27 @@ div.overview-fields > button:last-of-type {
   display: flex;
   gap: 3px;
 }
+.movement-actions {
+  display: flex;
+  gap: 4px;
+}
+.movement-export {
+  position: relative;
+}
+.export-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 14px;
+}
+.export-menu small {
+  grid-column: span 2;
+  white-space: nowrap;
+}
 .chart-controls button[aria-pressed="true"],
 .selection-toggle[aria-pressed="true"] {
   color: var(--accent);
@@ -838,10 +859,21 @@ tbody tr:last-child td {
 }
 .category-columns {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
+.standalone-panel {
+  margin-top: 20px;
+}
+.standalone-list {
+  padding: 0 24px 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  column-gap: 24px;
+}
 .category-list {
+  min-height: 0;
+  overflow-y: auto;
   padding: 12px 24px 24px;
 }
 .category-row {
@@ -860,9 +892,20 @@ tbody tr:last-child td {
 }
 .category-panel {
   border-top-width: 4px;
-  align-self: start;
+  height: 330px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.category-panel .section-title {
+  flex-shrink: 0;
 }
 .category-panel h2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 .category-panel .section-title > div:first-child {
@@ -950,7 +993,15 @@ select {
   position: relative;
   box-shadow: 0 24px 80px #0002;
 }
+.modal h2,
+.modal form {
+  overflow-wrap: anywhere;
+}
+.modal form > label {
+  min-width: 0;
+}
 .modal h2 {
+  padding-right: 24px;
   font-size: 22px;
   margin-bottom: 25px;
 }

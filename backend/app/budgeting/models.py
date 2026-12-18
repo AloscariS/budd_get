@@ -7,9 +7,11 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     String,
     UniqueConstraint,
     false,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
@@ -49,9 +51,21 @@ class Category(NamedRecord, Base):
         ForeignKeyConstraint(["user_id", "group_id"], ["groups.user_id", "groups.id"]),
         UniqueConstraint("user_id", "id"),
         UniqueConstraint("group_id", "name_key"),
+        CheckConstraint(
+            "(group_id IS NULL) <> (kind IS NULL) AND (kind IS NULL OR kind IN ('income','expense'))",
+            name="category_kind_source",
+        ),
+        Index(
+            "uq_ungrouped_name",
+            "user_id",
+            "name_key",
+            unique=True,
+            sqlite_where=text("group_id IS NULL"),
+        ),
         {"sqlite_autoincrement": True},
     )
-    group_id: Mapped[int] = mapped_column(index=True)
+    group_id: Mapped[int | None] = mapped_column(index=True)
+    kind: Mapped[str | None] = mapped_column(String(10))
 
 
 class Transaction(Base):

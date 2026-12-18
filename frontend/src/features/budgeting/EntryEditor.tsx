@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import { categoryPath, groupStyle, CategoryLabel } from "./catalog";
+import GroupRemoval from "./GroupRemoval";
 import CategoryFields, { GroupFields } from "./CategoryFields";
 import MovementCategoryPicker from "./MovementCategoryPicker";
 import { X } from "lucide-react";
@@ -8,6 +9,7 @@ import {
   today,
   type Category,
   type Group,
+  type DeletionPreview,
   type Movement,
 } from "../../lib/api";
 export type Editor =
@@ -17,13 +19,13 @@ export type Editor =
   | {
       type: "deleteGroup";
       value: Group;
-      counts: { categories: number; budgets: number };
+      counts: DeletionPreview;
     }
   | { type: "budget" }
   | {
       type: "delete";
       value: Category;
-      counts: { transactions: number; budgets: number };
+      counts: DeletionPreview;
     };
 
 type Props = {
@@ -177,7 +179,7 @@ export default function EntryEditor({
                 categories={cats}
                 initialId={editor.value?.category_id}
               />
-              {!cats.some((category) => !category.group.system) && (
+              {!cats.some((category) => !category.group?.system) && (
                 <p>Crea prima una categoria nella sezione Categorie.</p>
               )}
               <label className="check-inline">
@@ -211,6 +213,17 @@ export default function EntryEditor({
                   required
                 >
                   <option value="">Scegli un gruppo o una categoria</option>
+                  {cats.some((c) => !c.group) && (
+                    <optgroup label="Senza gruppo">
+                      {cats
+                        .filter((c) => !c.group)
+                        .map((c) => (
+                          <option key={c.id} value={"category:" + c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
                   {groups.map((g) => (
                     <optgroup key={g.id} label={g.name}>
                       <option style={groupStyle(g)} value={"group:" + g.id}>
@@ -297,18 +310,13 @@ export default function EntryEditor({
               </p>
             </>
           )}
-          {editor.type === "deleteGroup" &&
-            (editor.counts.categories ? (
-              <p className="error">
-                Sposta o elimina prima le categorie del gruppo (
-                {editor.counts.categories}).
-              </p>
-            ) : (
-              <p>
-                Il gruppo è vuoto. Verranno rimossi anche i suoi budget (
-                {editor.counts.budgets}).
-              </p>
-            ))}
+          {editor.type === "deleteGroup" && (
+            <GroupRemoval
+              group={editor.value}
+              counts={editor.counts}
+              groups={groups}
+            />
+          )}
           {editor.type === "delete" && (
             <>
               <p>
@@ -335,6 +343,13 @@ export default function EntryEditor({
                   <option value="delete">Elimina i movimenti</option>
                 </select>
               </label>
+              {action === "delete" && (
+                <label className="check-inline">
+                  <input type="checkbox" required />
+                  Confermo di voler eliminare definitivamente i movimenti di “
+                  {categoryPath(editor.value)}”.
+                </label>
+              )}
               {action === "reassign" && (
                 <label>
                   Destinazione
@@ -351,9 +366,9 @@ export default function EntryEditor({
                     {cats
                       .filter(
                         (c) =>
-                          !c.group.system &&
+                          !c.group?.system &&
                           c.id !== editor.value.id &&
-                          c.group.kind === editor.value.group.kind,
+                          c.kind === editor.value.kind,
                       )
                       .map((c) => (
                         <option
@@ -383,13 +398,7 @@ export default function EntryEditor({
             >
               Annulla
             </button>
-            <button
-              className="primary"
-              disabled={
-                busy ||
-                (editor.type === "deleteGroup" && editor.counts.categories > 0)
-              }
-            >
+            <button className="primary" disabled={busy}>
               {busy
                 ? "Salvataggio…"
                 : editor.type === "delete" || editor.type === "deleteGroup"

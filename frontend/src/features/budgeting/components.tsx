@@ -59,7 +59,10 @@ export function CategoryRow({
   const name = categoryPath(category);
   return (
     <div className="category-row category-editable">
-      <CategoryLabel category={category} />
+      <CategoryLabel category={category} compact />
+      {!category.group && (
+        <small>{category.kind === "income" ? "Entrata" : "Uscita"}</small>
+      )}
       <button
         className="category-edit"
         aria-label={"Modifica categoria " + name}

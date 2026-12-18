@@ -30,7 +30,7 @@ class TransactionService:
             if transaction_id is not None
             else Transaction(user_id=self.user_id)
         )
-        category, group = Catalog(self.db, self.user_id).category(
+        category, _ = Catalog(self.db, self.user_id).category(
             data.category_id, allow_system=movement.category_id == data.category_id
         )
         if not data.description.strip():
@@ -40,7 +40,7 @@ class TransactionService:
         self.db.add(movement)
         self.db.flush()
         comparisons = budget_comparisons(
-            self.db, self.user_id, data.date, data.date, category.id, group.id
+            self.db, self.user_id, data.date, data.date, category.id, category.group_id
         )
         return movement, [row for row in comparisons if row["difference_cents"] < 0]
 
