@@ -177,7 +177,7 @@ def test_excel_import_atomic_categories_and_alerts(client):
         kind="expense",
         category_id=sport,
     )
-    second = dict(first, row=3, description="Nuoto", category_id=None)
+    second = dict(first, row=1003, description="Nuoto", category_id=None)
     for invalid in [
         dict(second, description=" "),
         dict(second, category_id=foreign),
@@ -187,6 +187,10 @@ def test_excel_import_atomic_categories_and_alerts(client):
         assert result.status_code == 422
         assert report(client)["expense"] == 0
     assert client.post(url, json=dict(rows=[second])).status_code == 422
+    missing_date = {key: value for key, value in first.items() if key != "date"}
+    assert client.post(url, json=dict(rows=[missing_date])).status_code == 422
+    assert client.post(url, json=dict(rows=[first] * 1001)).status_code == 422
+    assert report(client)["expense"] == 0
     result = client.post(url, json=dict(rows=[first, second], missing=sport)).json()
     assert result["count"] == 2
     assert [b["difference_cents"] for b in result["alerts"]] == [-50]

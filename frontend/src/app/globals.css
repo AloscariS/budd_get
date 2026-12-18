@@ -893,6 +893,30 @@ tbody tr:last-child td {
   font-weight: 650;
   margin-bottom: 6px;
 }
+.excel-rules > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+}
+.excel-rules dl {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--tint);
+  font-size: 13px;
+}
+.excel-rules dt {
+  font-weight: 650;
+}
+.excel-rules dd {
+  margin: 0;
+}
+.excel-dialog .excel-duplicate-warning {
+  margin-top: 8px;
+}
 .excel-upload {
   width: 100%;
   justify-content: center;

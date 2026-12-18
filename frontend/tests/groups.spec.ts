@@ -234,6 +234,12 @@ test("standalone categories, filtered downloads and confirmed group removal", as
   await expect(button("Inserisci a mano")).toHaveCount(0);
   await add.hover();
   await button("Importa da Excel").click();
+  await expect(dialog).toContainText("Reimportarlo crea movimenti duplicati.");
+  await dialog.getByText("Regole di compilazione", { exact: true }).click();
+  await expect(
+    dialog.getByText(/Obbligatoria. Usa il formato GG\/MM\/AAAA/),
+  ).toBeVisible();
+  await dialog.getByText("Regole di compilazione", { exact: true }).click();
   const pending = page.waitForEvent("download");
   await button("Scarica il modello Excel").click();
   const template = await pending;
@@ -241,19 +247,46 @@ test("standalone categories, filtered downloads and confirmed group removal", as
   await book.xlsx.readFile(await template.path());
   const sheet = book.getWorksheet("Movimenti")!;
   expect(book.definedNames.getRanges("ElencoCategorie").ranges).toHaveLength(1);
+  expect(book.getWorksheet("Guida")!.getColumn(2).values).toContain(
+    "Importa ogni file una sola volta. Reimportarlo crea movimenti duplicati.",
+  );
   sheet.getRow(2).values = ["", -3.1, "31/02/2025", "Sport", "Sì"];
-  sheet.getRow(3).values = ["Piscina", -4.25];
-  async function upload() {
+  sheet.getRow(1003).values = ["Piscina", -4.25];
+  sheet.getRow(1004).values = [
+    "Palestra",
+    -7,
+    "2025-12-10",
+    "Categoria inesistente",
+  ];
+  async function upload(workbook = book) {
     await page.locator('input[type="file"]').setInputFiles({
       name: "test.xlsx",
       mimeType:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      buffer: Buffer.from(await book.xlsx.writeBuffer()),
+      buffer: Buffer.from(await workbook.xlsx.writeBuffer()),
     });
   }
   await upload();
   await expect(dialog).toContainText("Riga 2 · Nome");
   await expect(dialog).toContainText("Riga 2 · Data");
+  await expect(dialog).toContainText("Riga 1003 · Data");
+  await expect(dialog).toContainText("Riga 1004 · Data");
+  await expect(dialog).toContainText("Riga 1004 · Categoria");
+  await expect(button("Importa movimenti")).toBeDisabled();
+
+  const bulkBook = new ExcelJS.Workbook();
+  const bulk = bulkBook.addWorksheet("Movimenti");
+  bulk.getRow(1).values = sheet.getRow(1).values;
+  for (let i = 0; i < 1000; i++)
+    bulk.getRow(i + 10).values = ["Nuoto", -4.25, "10/12/2025", "Sport"];
+  await upload(bulkBook);
+  await expect(dialog).toContainText("1000 movimenti");
+  await expect(button("Importa movimenti")).toBeEnabled();
+  bulk.addRow(["Nuoto extra", -4.25, "10/12/2025", "Sport"]);
+  await upload(bulkBook);
+  await expect(dialog).toContainText(
+    "Il file contiene più di 1.000 movimenti.",
+  );
   await expect(button("Importa movimenti")).toBeDisabled();
   sheet.getRow(2).values = [
     "Yoga",
@@ -262,6 +295,8 @@ test("standalone categories, filtered downloads and confirmed group removal", as
     "Senza gruppo/Sport",
     "Sì",
   ];
+  sheet.getCell("C1003").value = "10/12/2025";
+  sheet.getRow(1004).values = [];
   await upload();
   await expect(dialog).toContainText("Piscina");
   await expect(button("Importa movimenti")).toBeDisabled();

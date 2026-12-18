@@ -1,10 +1,40 @@
 import type { CellValue } from "exceljs";
-import { cents, today, type Category } from "../../lib/api";
+import { cents, type Category } from "../../lib/api";
 import { categoryPath } from "./catalog";
 import { categoryName } from "./categoryNames";
 import { validPeriod } from "./overviewPeriods";
 
 const headers = ["Nome", "Importo (€)", "Data", "Categoria", "Ricorrente"];
+const maxMovements = 1000;
+const maxFileSize = 5 * 1024 * 1024;
+
+export const duplicateWarning =
+  "Importa ogni file una sola volta. Reimportarlo crea movimenti duplicati.";
+
+export const importRules = [
+  [
+    "File",
+    "Usa il foglio Movimenti del modello, con le intestazioni originali. File .xlsx fino a 5 MB.",
+  ],
+  [
+    "Righe",
+    "Un movimento per riga, fino a 1.000 movimenti. Le righe vuote vengono ignorate. Incolla solo valori, senza formule.",
+  ],
+  ["Nome", "Obbligatorio, fino a 200 caratteri."],
+  [
+    "Importo (€)",
+    "Obbligatorio e diverso da zero. Entrate positive, uscite negative. Usa al massimo due decimali, senza simboli o separatori delle migliaia (es. -35,90).",
+  ],
+  [
+    "Data",
+    "Obbligatoria. Usa il formato GG/MM/AAAA (es. 05/03/2025) o una cella data di Excel. Controlla la data visualizzata nel foglio.",
+  ],
+  [
+    "Categoria",
+    "Scegli una categoria esistente dello stesso tipo del movimento. Se lasci vuoto, decidi in anteprima come assegnarla.",
+  ],
+  ["Ricorrente", "Scegli Sì o No. Se lasci vuoto, si usa No."],
+];
 export type ImportRow = {
   row: number;
   description: string;
@@ -51,27 +81,18 @@ export async function downloadTemplate(categories: Category[]) {
   sheet.getColumn(3).numFmt = "dd/mm/yyyy";
   guide.getColumn(1).width = 50;
   guide.getColumn(2).width = 80;
-  heading(
-    guide.addRow([
-      "Campo",
-      "Compila il foglio Movimenti · massimo 1.000 righe",
-    ]),
-  );
-  guide.addRow([
-    "Nome",
-    "Obbligatorio, fino a 200 caratteri. Usa valori, senza formule.",
-  ]);
-  guide.addRow([
-    "Importo (€)",
-    "Obbligatorio. Entrate positive, uscite negative. Esempi: 1500 e -35,90.",
-  ]);
-  guide.addRow(["Data", "Giorno/mese/anno. Se vuota, si usa la data di oggi."]);
-  guide.addRow([
-    "Categoria",
-    "Scegli dall’elenco oppure lascia vuoto per decidere all’importazione.",
-  ]);
-  guide.addRow(["Ricorrente", "Sì o No. Se vuoto, si usa No."]);
-  heading(guide.addRow(["Categorie disponibili", "Tipo"]));
+  heading(guide.addRow(["Campo", "Come compilare il modello"]));
+  for (const [label, instruction] of [
+    ...importRules,
+    ["Duplicati", duplicateWarning],
+  ]) {
+    const row = guide.addRow([label, instruction]);
+    row.height = 34;
+    row.getCell(2).alignment = { vertical: "middle", wrapText: true };
+  }
+  guide.addRow([]);
+  const categoryHeading = guide.addRow(["Categorie disponibili", "Tipo"]);
+  heading(categoryHeading);
   categories.forEach((c) =>
     guide.addRow([
       excelCategory(c),
@@ -80,10 +101,10 @@ export async function downloadTemplate(categories: Category[]) {
   );
   if (categories.length)
     book.definedNames.add(
-      "Guida!$A$8:$A$" + (7 + categories.length),
+      `Guida!$A${categoryHeading.number + 1}:$A${categoryHeading.number + categories.length}`,
       "ElencoCategorie",
     );
-  for (let i = 2; i <= 1001; i++) {
+  for (let i = 2; i <= maxMovements + 1; i++) {
     if (categories.length)
       sheet.getCell("D" + i).dataValidation = {
         type: "list",
@@ -151,7 +172,7 @@ export async function readTemplate(
   file: File,
   categories: Category[],
 ): Promise<Preview> {
-  if (!/\.xlsx$/i.test(file.name) || file.size > 5242880)
+  if (!/\.xlsx$/i.test(file.name) || file.size > maxFileSize)
     throw new Error("Scegli un file .xlsx fino a 5 MB.");
   const book = await workbook();
   try {
@@ -186,22 +207,26 @@ export async function readTemplate(
   });
   if (errors.length) return { rows, errors };
   const lookup = categoryLookup(categories);
-  const current = today();
+  let filledRows = 0;
   sheet.eachRow((row, n) => {
     if (n === 1) return;
-    if (n > 1001)
-      throw new Error(
-        "Superato il limite di 1.000 movimenti. Dividi il file e riprova.",
-      );
     const cells = headers.map((_, i) => textValue(row.getCell(i + 1).value));
-    if (cells.every((v) => v === "") && row.cellCount <= headers.length) return;
+    const extraCells: string[] = [];
+    row.eachCell((cell, index) => {
+      if (index > headers.length && textValue(cell.value) !== "")
+        extraCells.push(cell.address);
+    });
+    if (cells.every((value) => value === "") && !extraCells.length) return;
+    filledRows++;
+    if (filledRows > maxMovements)
+      throw new Error(
+        "Il file contiene più di 1.000 movimenti. Dividilo in più file e riprova.",
+      );
     const before = errors.length;
     const issue = (field: string, msg: string) =>
       errors.push("Riga " + n + " · " + field + ": " + msg);
-    row.eachCell((cell, index) => {
-      if (index > headers.length)
-        issue(cell.address, "sposta il valore in una colonna del modello.");
-    });
+    for (const address of extraCells)
+      issue(address, "sposta il valore in una colonna del modello.");
     cells.forEach((v, i) => {
       if (v === null)
         issue(headers[i], "sostituisci la formula o l’errore con un valore.");
@@ -215,16 +240,21 @@ export async function readTemplate(
     if (cells[1] !== null && (!amount_cents || amount_cents > 999999999999))
       issue(
         "Importo",
-        "inserisci un valore diverso da zero fino a 9.999.999.999,99 €, con massimo due decimali.",
+        "usa un valore diverso da zero, fino a 9.999.999.999,99 €, con massimo due decimali. Scrivi ad esempio -35,90, senza simboli o separatori delle migliaia.",
       );
     const kind = amount.startsWith("-") ? "expense" : "income";
-    const date =
-      rawDate.replace(
-        /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/,
-        (_, d, m, y) => y + "-" + m.padStart(2, "0") + "-" + d.padStart(2, "0"),
-      ) || current;
-    if (!validPeriod({ start: date, end: date }))
-      issue("Data", "usa una data valida nel formato gg/mm/aaaa.");
+    const dateParts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(rawDate);
+    let date = "";
+    if (row.getCell(3).value instanceof Date) date = rawDate;
+    else if (dateParts) {
+      const [, day, month, year] = dateParts;
+      date = `${year}-${month}-${day}`;
+    }
+    if (cells[2] !== null && !validPeriod({ start: date, end: date }))
+      issue(
+        "Data",
+        "inserisci una data valida in formato GG/MM/AAAA o usa una cella data di Excel.",
+      );
     const category = lookup.get(normalize(label));
     if (label && !category)
       issue(

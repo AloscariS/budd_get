@@ -56,7 +56,7 @@ class TransactionInput(BaseModel):
 
 
 class ImportRow(TransactionInput):
-    row: int = Field(ge=2, le=1001)
+    row: int = Field(ge=2, le=1_048_576)
     category_id: int | None = Field(gt=0)
     kind: Literal["income", "expense"]
 

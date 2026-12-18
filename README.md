@@ -17,14 +17,17 @@ Investimenti, AI e Telegram sono sviluppi futuri.
 
 In **Movimenti → I tuoi movimenti**, apri l’icona del foglio Excel oppure
 passa sul pulsante **+** e scegli **Importa da Excel**. Scarica il modello
-personalizzato e compila il foglio **Movimenti** (massimo 1.000 righe e 5 MB).
-Nome e importo sono obbligatori. Inserisci le uscite con segno negativo e le
-entrate con segno positivo. La data predefinita è oggi e la ricorrenza è No.
-Usa il menu Categoria oppure lascia la cella vuota per decidere in anteprima.
-Puoi mantenere i movimenti senza categoria o scegliere una categoria comune
-se sono tutti dello stesso tipo. Correggi gli errori nel file e ricaricalo.
-La conferma inserisce tutte le righe insieme. Ricaricare e confermare lo
-stesso file una seconda volta aggiunge di nuovo i movimenti.
+personalizzato e leggi le regole nella finestra di importazione o nel foglio
+**Guida**. Compila il foglio **Movimenti** con una riga per movimento, fino a
+1.000 movimenti e 5 MB per file .xlsx. Le righe vuote vengono ignorate.
+Nome, importo e data sono obbligatori. Usa entrate positive e uscite negative
+con al massimo due decimali, senza simboli o separatori delle migliaia.
+Usa date in formato GG/MM/AAAA o celle data di Excel. La ricorrenza predefinita
+è No. Scegli una categoria esistente oppure lascia la cella vuota per decidere
+in anteprima. Puoi mantenere i movimenti senza categoria o scegliere una
+categoria comune se sono tutti dello stesso tipo. Correggi gli errori nel file
+e ricaricalo. La conferma inserisce tutte le righe insieme.
+Importa ogni file una sola volta. Reimportarlo crea movimenti duplicati.
 
 Al primo accesso, un nuovo account riceve 23 categorie con emoji nei gruppi
 **Necessità**, **Extra** ed **Entrate**. Puoi modificare o eliminare gruppi e

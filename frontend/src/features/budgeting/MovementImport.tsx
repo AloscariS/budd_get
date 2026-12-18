@@ -10,6 +10,8 @@ import { money, type Category } from "../../lib/api";
 import { categoryPath } from "./catalog";
 import {
   downloadTemplate,
+  duplicateWarning,
+  importRules,
   readTemplate,
   type Preview,
   type ImportRow,
@@ -107,10 +109,19 @@ export default function MovementImport({ categories, close, save }: Props) {
               <Download size={16} />
               Scarica il modello Excel
             </button>
-            <p>
-              Compila Nome e Importo. Usa il segno meno per le uscite. Se ometti
-              la data si usa oggi. La ricorrenza predefinita è No.
-            </p>
+            <p>Compila Nome, Importo e Data per ogni movimento.</p>
+            <details className="excel-rules">
+              <summary>Regole di compilazione</summary>
+              <dl>
+                {importRules.map(([label, instruction]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{instruction}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+            <p className="excel-duplicate-warning">{duplicateWarning}</p>
           </div>
           <input
             hidden
