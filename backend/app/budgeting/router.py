@@ -23,6 +23,7 @@ from app.budgeting.schemas import (
     DeleteGroup,
     GroupInput,
     GroupView,
+    MovementImport,
     SavedTransaction,
     TransactionInput,
     TransactionView,
@@ -31,6 +32,17 @@ from app.budgeting.services import BudgetService, TransactionService
 from app.core.database import get_db
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+
+
+@router.post("/transactions/import")
+def import_movements(
+    data: MovementImport,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Import the confirmed spreadsheet preview in one transaction."""
+    alerts = TransactionService(db, user.id).import_rows(data)
+    return {"count": len(data.rows), "alerts": alerts}
 
 
 @router.post("/transactions/bulk-delete")

@@ -801,11 +801,13 @@ tbody tr:last-child td {
 .content.has-movement-fab {
   padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
 }
-.movement-fab {
+.quick-add {
   position: fixed;
   z-index: 6;
   right: max(20px, env(safe-area-inset-right, 0px));
   bottom: max(20px, env(safe-area-inset-bottom, 0px));
+}
+.movement-fab {
   width: 54px;
   height: 54px;
   display: grid;
@@ -816,6 +818,158 @@ tbody tr:last-child td {
   box-shadow:
     0 8px 24px #07463748,
     inset 0 1px 0 #ffffff35;
+}
+.quick-options {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  padding-bottom: 10px;
+  width: 210px;
+}
+.quick-options .card {
+  padding: 6px;
+  color: var(--text);
+  box-shadow: 0 12px 35px #0e233432;
+}
+.quick-options button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.quick-options svg {
+  color: var(--accent);
+}
+.quick-options button:hover,
+.quick-options button:focus-visible {
+  background: var(--accent-soft);
+}
+@media (max-width: 760px) {
+  .quick-options {
+    top: 100%;
+    bottom: auto;
+    padding: 10px 0 0;
+  }
+}
+.modal.excel-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(540px, 94vw);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.excel-dialog::backdrop {
+  background: #071a2877;
+  backdrop-filter: blur(5px);
+}
+.excel-heading,
+.excel-guide button,
+.excel-upload,
+.excel-summary,
+.excel-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.excel-heading span {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 11px;
+  border-radius: 14px;
+}
+.excel-dialog .excel-heading h2 {
+  margin: 0;
+}
+.excel-guide,
+.excel-dialog section,
+.excel-summary {
+  margin-top: 18px;
+}
+.excel-guide button {
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+.excel-upload {
+  width: 100%;
+  justify-content: center;
+  text-align: left;
+  background: var(--tint);
+  border: 1px dashed var(--accent);
+  border-radius: 14px;
+  padding: 20px;
+  margin-top: 16px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.excel-upload span {
+  min-width: 0;
+}
+.excel-upload small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.excel-upload:hover {
+  background: var(--accent-soft);
+}
+.excel-errors strong {
+  color: var(--expense-amount);
+}
+.excel-summary {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.excel-summary b {
+  display: block;
+  font-size: 15px;
+}
+.excel-list {
+  max-height: 24vh;
+  overflow: auto;
+  margin: 10px 0 14px;
+  padding: 0 12px;
+  background: var(--tint);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.excel-list li {
+  justify-content: space-between;
+  padding: 10px 0;
+}
+.excel-list li + li {
+  border-top: 1px solid var(--border);
+}
+.excel-list b {
+  white-space: nowrap;
+}
+.excel-success {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding-top: 24px;
+  text-align: center;
+  color: var(--accent);
+}
+.excel-dialog .modal-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .movements .section-title {
+    padding-inline: 12px;
+    gap: 5px;
+  }
+  .movement-actions {
+    gap: 0;
+  }
+  .excel-dialog .modal-actions button {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
 }
 .movement-fab:hover {
   filter: brightness(1.09);
@@ -1400,9 +1554,12 @@ select {
     padding-right: 28px;
     overflow-wrap: anywhere;
   }
-  .sidebar-header .movement-fab {
-    position: static;
+  .sidebar-header .quick-add {
+    position: relative;
+    inset: auto;
     margin-left: auto;
+  }
+  .sidebar-header .movement-fab {
     width: 38px;
     height: 38px;
     border-radius: 12px;
@@ -1823,7 +1980,10 @@ tbody tr.is-selected:hover {
   .modal,
   .page-heading,
   .overview-category-options,
-  .export-menu {
+  .export-menu,
+  .quick-options,
+  .excel-summary,
+  .excel-success {
     animation: appear 180ms ease-out;
   }
   .stat,

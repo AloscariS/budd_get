@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import ExcelJS from "exceljs";
 import { readFile } from "node:fs/promises";
 
 test("standalone categories, filtered downloads and confirmed group removal", async ({
@@ -225,4 +226,51 @@ test("standalone categories, filtered downloads and confirmed group removal", as
   await expect(
     page.getByRole("row").filter({ hasText: "Benzina" }),
   ).toContainText("Senza categoria");
+  await page.keyboard.press("Escape");
+  const add = button("Nuovo movimento");
+  await add.hover();
+  await expect(button("Inserisci a mano")).toBeVisible();
+  await page.mouse.move(10, 10);
+  await expect(button("Inserisci a mano")).toHaveCount(0);
+  await add.hover();
+  await button("Importa da Excel").click();
+  const pending = page.waitForEvent("download");
+  await button("Scarica il modello Excel").click();
+  const template = await pending;
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.readFile(await template.path());
+  const sheet = book.getWorksheet("Movimenti")!;
+  expect(book.definedNames.getRanges("ElencoCategorie").ranges).toHaveLength(1);
+  sheet.getRow(2).values = ["", -3.1, "31/02/2025", "Sport", "Sì"];
+  sheet.getRow(3).values = ["Piscina", -4.25];
+  async function upload() {
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "test.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: Buffer.from(await book.xlsx.writeBuffer()),
+    });
+  }
+  await upload();
+  await expect(dialog).toContainText("Riga 2 · Nome");
+  await expect(dialog).toContainText("Riga 2 · Data");
+  await expect(button("Importa movimenti")).toBeDisabled();
+  sheet.getRow(2).values = [
+    "Yoga",
+    -3.1,
+    new Date("2025-12-10"),
+    "Senza gruppo/Sport",
+    "Sì",
+  ];
+  await upload();
+  await expect(dialog).toContainText("Piscina");
+  await expect(button("Importa movimenti")).toBeDisabled();
+  await dialog.getByRole("combobox").selectOption({ label: "Sport" });
+  await button("Importa movimenti").click();
+  await expect(dialog).toContainText("2 movimenti importati");
+  await button("Fine").click();
+  await expect(
+    page.getByRole("row").filter({ hasText: "Piscina" }),
+  ).toContainText("Sport");
+  await expect(button("Yoga")).toBeVisible();
 });

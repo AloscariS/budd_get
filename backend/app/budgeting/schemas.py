@@ -55,6 +55,17 @@ class TransactionInput(BaseModel):
     recurring: bool = False
 
 
+class ImportRow(TransactionInput):
+    row: int = Field(ge=2, le=1001)
+    category_id: int | None = Field(gt=0)
+    kind: Literal["income", "expense"]
+
+
+class MovementImport(BaseModel):
+    rows: list[ImportRow] = Field(min_length=1, max_length=1000)
+    missing: Literal["unknown"] | int | None = None
+
+
 class TransactionView(TransactionInput):
     model_config = ConfigDict(from_attributes=True)
     id: int

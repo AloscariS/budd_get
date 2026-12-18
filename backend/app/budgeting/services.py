@@ -23,6 +23,61 @@ class TransactionService:
             raise HTTPException(404, "Movimento non trovato")
         return movement
 
+    def import_rows(self, data):
+        """Resolve owned categories and check affected budgets after the entire batch."""
+        catalog = Catalog(self.db, self.user_id)
+        groups = {g.id: g for g in catalog.groups() if not g.system}
+        categories = {
+            c.id: c for c in catalog.categories() if c.group_id is None or c.group_id in groups
+        }
+        fallback = {}
+        affected = set()
+        for row in data.rows:
+            if not row.description.strip():
+                raise HTTPException(422, f"Riga {row.row} · Nome: inserisci il nome del movimento.")
+            if row.category_id is None and data.missing == "unknown":
+                if row.kind not in fallback:
+                    fallback[row.kind] = catalog.fallback(row.kind)
+                category = fallback[row.kind]
+            else:
+                category = categories.get(row.category_id or data.missing)
+                if not category:
+                    raise HTTPException(
+                        422, f"Riga {row.row} · Categoria: scegli una categoria disponibile."
+                    )
+                kind = groups[category.group_id].kind if category.group_id else category.kind
+                if kind != row.kind:
+                    raise HTTPException(
+                        422,
+                        f"Riga {row.row} · Categoria: il tipo di “{category.name}” non corrisponde al segno.",
+                    )
+            self.db.add(
+                Transaction(
+                    user_id=self.user_id,
+                    category_id=category.id,
+                    description=row.description.strip(),
+                    date=row.date,
+                    amount_cents=row.amount_cents,
+                    recurring=row.recurring,
+                )
+            )
+            affected.add((row.date, category.id, category.group_id))
+        self.db.flush()
+        dates = [day for day, _, _ in affected]
+        comparisons = budget_comparisons(self.db, self.user_id, min(dates), max(dates))
+        return [
+            budget
+            for budget in comparisons
+            if budget["difference_cents"] < 0
+            and any(
+                budget["start"] <= day <= budget["end"]
+                and (
+                    budget["category_id"] == cid or (gid is not None and budget["group_id"] == gid)
+                )
+                for day, cid, gid in affected
+            )
+        ]
+
     def save(self, data, transaction_id=None):
         """Save a movement and check its category and group targets."""
         movement = (

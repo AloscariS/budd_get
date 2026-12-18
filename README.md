@@ -13,7 +13,18 @@ se vuoi, imposta un budget di 1.000 € per Casa. Il totale Casa include Affitto
 Le categorie senza budget mostrano soltanto i dati effettivi. Zero è un budget
 esplicito. I confronti coprono sempre tutto il periodo del budget, anche usando filtri parziali.
 
-Investimenti, AI, Telegram e importazione Excel sono sviluppi futuri.
+Investimenti, AI e Telegram sono sviluppi futuri.
+
+In **Movimenti → I tuoi movimenti**, apri l’icona del foglio Excel oppure
+passa sul pulsante **+** e scegli **Importa da Excel**. Scarica il modello
+personalizzato e compila il foglio **Movimenti** (massimo 1.000 righe e 5 MB).
+Nome e importo sono obbligatori. Inserisci le uscite con segno negativo e le
+entrate con segno positivo. La data predefinita è oggi e la ricorrenza è No.
+Usa il menu Categoria oppure lascia la cella vuota per decidere in anteprima.
+Puoi mantenere i movimenti senza categoria o scegliere una categoria comune
+se sono tutti dello stesso tipo. Correggi gli errori nel file e ricaricalo.
+La conferma inserisce tutte le righe insieme. Ricaricare e confermare lo
+stesso file una seconda volta aggiunge di nuovo i movimenti.
 
 Al primo accesso, un nuovo account riceve 23 categorie con emoji nei gruppi
 **Necessità**, **Extra** ed **Entrate**. Puoi modificare o eliminare gruppi e

@@ -237,7 +237,8 @@ class Catalog:
         )
         self.db.delete(group)
 
-    def _fallback(self, kind):
+    def fallback(self, kind):
+        """Find or create the owner's protected category for this movement kind."""
         group = self.db.scalar(self._owned(Group).where(Group.system.is_(True), Group.kind == kind))
         if group:
             return self.db.scalar(self._owned(Category).where(Category.group_id == group.id))
@@ -278,7 +279,7 @@ class Catalog:
             self.db.execute(delete(Transaction).where(*owned))
         elif self.db.scalar(select(exists().where(*owned))):
             if action == "unknown":
-                target_id = self._fallback(kind).id
+                target_id = self.fallback(kind).id
             self.db.execute(update(Transaction).where(*owned).values(category_id=target_id))
         self.db.execute(
             delete(Budget).where(Budget.user_id == self.user_id, Budget.category_id.in_(ids))

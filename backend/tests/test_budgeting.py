@@ -162,6 +162,41 @@ def test_new_account_defaults_once(client):
     assert client.get("/api/categories").json() == []
 
 
+def test_excel_import_atomic_categories_and_alerts(client):
+    login(client, "bob")
+    foreign = category(client)
+    login(client)
+    sport = category(client, "Sport")
+    client.put("/api/budgets", json=dict(category_id=sport, month="2026-12", amount_cents=150))
+    url = "/api/transactions/import"
+    first = dict(
+        row=2,
+        description="Yoga",
+        date="2026-12-01",
+        amount_cents=100,
+        kind="expense",
+        category_id=sport,
+    )
+    second = dict(first, row=3, description="Nuoto", category_id=None)
+    for invalid in [
+        dict(second, description=" "),
+        dict(second, category_id=foreign),
+        dict(second, kind="income"),
+    ]:
+        result = client.post(url, json=dict(rows=[first, invalid], missing=sport))
+        assert result.status_code == 422
+        assert report(client)["expense"] == 0
+    assert client.post(url, json=dict(rows=[second])).status_code == 422
+    result = client.post(url, json=dict(rows=[first, second], missing=sport)).json()
+    assert result["count"] == 2
+    assert [b["difference_cents"] for b in result["alerts"]] == [-50]
+    income = dict(second, row=4, kind="income", description="Premio")
+    result = client.post(url, json=dict(rows=[second, income], missing="unknown")).json()
+    assert result["alerts"] == []
+    data = report(client)
+    assert (data["expense"], data["income"]) == (300, 100)
+
+
 def test_bulk_delete_atomic_and_owned(client):
     login(client)
     cid = category(client)

@@ -8,6 +8,8 @@ import {
   categoryPath,
   groupStyle,
 } from "./catalog";
+import MovementActions from "./MovementActions";
+import MovementImport from "./MovementImport";
 import MovementExport from "./MovementExport";
 import EntryEditor, { type Editor } from "./EntryEditor";
 import Overview from "./Overview";
@@ -17,6 +19,7 @@ import { Brand, Empty, SectionTitle } from "./components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
+  FileSpreadsheet,
   Trash2,
   X,
   PanelLeftClose,
@@ -63,6 +66,7 @@ export default function BudgetApp() {
   const [selected, setSelected] = useState<number[]>([]);
   const [month, setMonth] = useState(today().slice(0, 7));
   const [range, setRange] = useState(monthRange(month));
+  const [importing, setImporting] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -426,18 +430,13 @@ export default function BudgetApp() {
         <div className="sidebar-header">
           <Brand />
           {section !== "Impostazioni" && (
-            <button
-              type="button"
-              className="movement-fab"
-              aria-label="Nuovo movimento"
-              title="Nuovo movimento"
-              onClick={() => {
+            <MovementActions
+              single={() => {
                 setError("");
                 setEditor({ type: "movement" });
               }}
-            >
-              <Plus aria-hidden="true" size={30} strokeWidth={2.5} />
-            </button>
+              excel={() => setImporting(true)}
+            />
           )}
           <button
             className="icon-button nav-toggle"
@@ -624,6 +623,14 @@ export default function BudgetApp() {
                   title="I tuoi movimenti"
                   action={
                     <div className="movement-actions">
+                      <button
+                        className="icon-button"
+                        aria-label="Importa Excel e scarica modello"
+                        title="Importa Excel e scarica modello"
+                        onClick={() => setImporting(true)}
+                      >
+                        <FileSpreadsheet size={20} />
+                      </button>
                       <MovementExport
                         items={movements.isError ? [] : (movements.data ?? [])}
                         categories={byCategory}
@@ -829,6 +836,21 @@ export default function BudgetApp() {
         </div>
       </main>
 
+      {importing && (
+        <MovementImport
+          categories={visibleCategories}
+          close={() => setImporting(false)}
+          save={async (rows, missing) => {
+            const result = await write<{ alerts: Budget[] }>(
+              "/transactions/import",
+              "POST",
+              { rows, missing },
+            );
+            setAlerts(result.alerts);
+            await cache.invalidateQueries();
+          }}
+        />
+      )}
       {editor && (
         <EntryEditor
           editor={editor}
