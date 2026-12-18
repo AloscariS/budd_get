@@ -32,14 +32,17 @@ class Transaction(Base):
     recurring: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
-class MonthlyBudget(Base):
-    __tablename__ = "monthly_budgets"
+class Budget(Base):
+    __tablename__ = "budgets"
     __table_args__ = (
-        UniqueConstraint("user_id", "category_id", "month"),
+        UniqueConstraint("user_id", "category_id", "start", "end"),
+        CheckConstraint("start <= end"),
         CheckConstraint("amount_cents >= 0"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
-    month: Mapped[str] = mapped_column(String(7))
+    start: Mapped[Date]
+    end: Mapped[Date]
+    name: Mapped[str | None] = mapped_column(String(80))
     amount_cents: Mapped[int]

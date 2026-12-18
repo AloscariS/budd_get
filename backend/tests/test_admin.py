@@ -2,6 +2,7 @@
 
 import sqlite3
 
+import pytest
 from app import cli
 from app.auth.models import LoginSession, User
 from app.auth.service import passwords
@@ -16,13 +17,17 @@ def test_admin_reset_backup_and_restore(tmp_path, monkeypatch):
     factory = sessionmaker(engine)
     monkeypatch.setattr(cli, "engine", engine)
     monkeypatch.setattr(cli, "SessionLocal", factory)
-    monkeypatch.setattr(cli.getpass, "getpass", lambda _: "first-password")
+    monkeypatch.setattr(cli.getpass, "getpass", lambda _: "password")
     monkeypatch.setattr("sys.argv", ["cli", "create-user", "alice"])
+    with monkeypatch.context() as patch:
+        patch.setattr(cli.getpass, "getpass", lambda _: "1234567")
+        with pytest.raises(SystemExit):
+            cli.main()
     cli.main()
     with factory.begin() as db:
         user = db.scalar(select(User))
-        assert passwords.verify("first-password", user.password_hash)
-        assert "first-password" not in user.password_hash
+        assert passwords.verify("password", user.password_hash)
+        assert "password" not in user.password_hash
         db.add(
             LoginSession(
                 token_hash="test-session",

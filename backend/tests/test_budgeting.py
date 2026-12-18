@@ -183,6 +183,7 @@ def test_overview_compares_adjacent_dates_with_identical_filters(client):
 
     url = "/api/overview?start=2026-12-01&end=2026-12-30"
     result = client.get(url).json()
+    assert result["breakdown"] == [{"id": salary, "amount": 120000}, {"id": rent, "amount": 45000}]
     assert result["current"]["balance"] == 75000
     assert result["current"]["savings_rate"] == 62.5
     assert result["current"]["daily_expense"] == 1500
@@ -342,3 +343,52 @@ def test_invalid_amount_range_and_rate_limit(client):
         client.post("/api/auth/login", json={"username": "alice", "password": "wrong"}).status_code
         == 429
     )
+
+
+def test_overlapping_budgets_and_alerts(client):
+    login(client)
+    home = category(client)
+    rent = category(client, "Affitto", home)
+    period = dict(
+        category_id=home, name=" Casa ", start="2026-11-30", end="2026-12-10", amount_cents=500
+    )
+    url = "/api/budgets"
+    target = client.put(url, json=period).json()["id"]
+    assert client.put(url, json={**period, "name": "Inverno"}).json()["id"] == target
+    for invalid in [{"month": "2026-12"}, {"start": "2026-12-11"}, {"end": None}]:
+        assert client.put(url, json={**period, **invalid}).status_code == 422
+    client.put(url, json=dict(category_id=rent, month="2026-12", amount_cents=0))
+    previous = dict(category_id=rent, date="2026-11-30", description="Casa", amount_cents=500)
+    assert client.post("/api/transactions", json=previous).json()["alerts"] == []
+    result = movement(client, rent, 20).json()
+    assert [b["difference_cents"] for b in result["alerts"]] == [-20, -20]
+    assert result["alerts"][0]["name"] == "Inverno"
+    assert movement(client, category(client, "Auto")).json()["alerts"] == []
+    partial = client.get("/api/report?start=2026-12-01&end=2026-12-01").json()
+    assert [b["actual_cents"] for b in partial["budgets"]] == [520, 20]
+    assert (
+        client.put(
+            f"/api/transactions/{result['id']}", json={**previous, "date": "2026-11-29"}
+        ).json()["alerts"]
+        == []
+    )
+    login(client, "bob")
+    assert report(client)["budgets"] == []
+    assert client.put(url, json=period).status_code == 404
+    assert client.delete(f"{url}/{target}").status_code == 404
+
+
+def test_reorder_only_complete_owned_sibling_groups(client):
+    login(client)
+    home = category(client)
+    a = category(client, "A", home)
+    b = category(client, "B", home)
+    other = category(client, "Auto")
+    url = f"/api/categories/{home}/children"
+    assert client.put(url, json={"ids": [b, a]}).status_code == 200
+    for ids in [[a, a], [a, other], [a, b, b]]:
+        assert client.put(url, json={"ids": ids}).status_code == 409
+    rows = client.get("/api/categories").json()
+    assert [row["id"] for row in rows if row["parent_id"] == home] == [b, a]
+    login(client, "bob")
+    assert client.put(url, json={"ids": [a, b]}).status_code == 404

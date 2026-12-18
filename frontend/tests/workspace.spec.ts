@@ -42,6 +42,7 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page
     .getByRole("button", { name: "Modifica Casa", exact: true })
     .click();
+  await expect(page.getByLabel("Ordine")).toHaveCount(0);
   await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Casa");
   await expect(
     page.getByRole("button", { name: "Scegli emoji" }),
@@ -109,8 +110,8 @@ test("account, categories, movements, optional budgets and persistent theme", as
   const filters = page.getByRole("region", { name: "Periodo e filtri" });
   const categoryFilter = filters.getByRole("button", { name: "Categorie" });
   const comparison = page.getByRole("region", { name: "Confronto temporale" });
-  await expect(filters.getByText("17/11/2026 – 17/12/2026")).toBeVisible();
-  await expect(comparison.getByText("17/10/2026 – 16/11/2026")).toBeVisible();
+  await expect(filters.getByText("01/12/2026 – 31/12/2026")).toBeVisible();
+  await expect(comparison.getByText("01/11/2026 – 30/11/2026")).toBeVisible();
   await categoryFilter.click();
   await expect(categoryFilter).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");

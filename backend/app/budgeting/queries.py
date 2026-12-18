@@ -4,7 +4,7 @@ from calendar import monthrange
 
 from sqlalchemy import func, or_, select
 
-from app.budgeting.models import Category, MonthlyBudget, Transaction
+from app.budgeting.models import Budget, Category, Transaction
 
 
 def movement_bounds(db, user_id):
@@ -39,8 +39,49 @@ def filtered_movements(user_id, start, end, *, category_ids, kind, recurring):
     return statement.order_by(Transaction.date.desc(), Transaction.id.desc())
 
 
+def budget_comparisons(db, user_id, start, end, category_ids=None):
+    """Compare overlapping targets against their entire period, including children."""
+    actual = (
+        select(func.coalesce(func.sum(Transaction.amount_cents), 0))
+        .join(Category, Transaction.category_id == Category.id)
+        .where(
+            Transaction.user_id == user_id,
+            Category.user_id == user_id,
+            Transaction.date.between(Budget.start, Budget.end),
+            or_(Category.id == Budget.category_id, Category.parent_id == Budget.category_id),
+        )
+        .correlate(Budget)
+        .scalar_subquery()
+    )
+    statement = select(Budget, actual).where(
+        Budget.user_id == user_id, Budget.start <= end, Budget.end >= start
+    )
+    if category_ids is not None:
+        statement = statement.where(Budget.category_id.in_(category_ids))
+    comparisons = []
+    for budget, amount in db.execute(statement.order_by(Budget.start, Budget.id)):
+        first = budget.start
+        monthly = first.day == 1 and budget.end == first.replace(
+            day=monthrange(first.year, first.month)[1]
+        )
+        comparisons.append(
+            {
+                "id": budget.id,
+                "category_id": budget.category_id,
+                "name": budget.name,
+                "month": first.isoformat()[:7] if monthly else None,
+                "start": first,
+                "end": budget.end,
+                "budget_cents": budget.amount_cents,
+                "actual_cents": amount,
+                "difference_cents": budget.amount_cents - amount,
+            }
+        )
+    return comparisons
+
+
 def report(db, user_id, start, end):
-    """Aggregate each movement once and compare explicit full-month budgets.
+    """Aggregate each movement once and compare explicit full-period budgets.
 
     Args:
         db: Request session.
@@ -71,43 +112,6 @@ def report(db, user_id, start, end):
         month = movement.date.strftime("%Y-%m")
         row = by_month.setdefault(month, {"month": month, "income": 0, "expense": 0})
         row[category.kind] += movement.amount_cents
-    comparisons = []
-    budgets = db.scalars(
-        select(MonthlyBudget).where(
-            MonthlyBudget.user_id == user_id,
-            MonthlyBudget.month >= start.strftime("%Y-%m"),
-            MonthlyBudget.month <= end.strftime("%Y-%m"),
-        )
-    )
-    # Compare against full-month actuals even when the dashboard range is partial.
-    all_movements = list(
-        db.scalars(
-            select(Transaction).where(
-                Transaction.user_id == user_id,
-                Transaction.date >= start.replace(day=1),
-                Transaction.date <= end.replace(day=monthrange(end.year, end.month)[1]),
-            )
-        )
-    )
-    for budget in budgets:
-        ids = {budget.category_id} | {
-            c.id for c in categories.values() if c.parent_id == budget.category_id
-        }
-        actual = sum(
-            t.amount_cents
-            for t in all_movements
-            if t.category_id in ids and t.date.strftime("%Y-%m") == budget.month
-        )
-        comparisons.append(
-            {
-                "id": budget.id,
-                "category_id": budget.category_id,
-                "month": budget.month,
-                "budget_cents": budget.amount_cents,
-                "actual_cents": actual,
-                "difference_cents": budget.amount_cents - actual,
-            }
-        )
     return {
         **totals,
         "balance": totals["income"] - totals["expense"],
@@ -121,5 +125,5 @@ def report(db, user_id, start, end):
             for key, amount in by_category.items()
         ],
         "months": sorted(by_month.values(), key=lambda row: row["month"]),
-        "budgets": comparisons,
+        "budgets": budget_comparisons(db, user_id, start, end),
     }

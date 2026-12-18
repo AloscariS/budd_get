@@ -23,12 +23,13 @@ def main():
         from app.main import app
 
         with SessionLocal.begin() as db:
-            db.add(
+            db.add_all(
                 User(
-                    username="browser-test",
+                    username=username,
                     password_hash=passwords.hash("synthetic-test-password"),
                     initialized=True,
                 )
+                for username in ("browser-test", "period-test")
             )
         try:
             uvicorn.run(app, host="127.0.0.1", port=8001)

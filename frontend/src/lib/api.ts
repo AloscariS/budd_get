@@ -26,14 +26,18 @@ export type Report = {
   balance: number;
   categories: { id: number; name: string; kind: string; amount: number }[];
   months: { month: string; income: number; expense: number }[];
-  budgets: {
-    id: number;
-    category_id: number;
-    month: string;
-    budget_cents: number;
-    actual_cents: number;
-    difference_cents: number;
-  }[];
+  budgets: Budget[];
+};
+export type Budget = {
+  id: number;
+  category_id: number;
+  name: string | null;
+  start: string;
+  end: string;
+  month: string | null;
+  budget_cents: number;
+  actual_cents: number;
+  difference_cents: number;
 };
 export async function api<T>(
   path: string,

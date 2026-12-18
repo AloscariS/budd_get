@@ -1,8 +1,14 @@
-import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  useRef,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import CategoryFields from "./CategoryFields";
 import MovementCategoryPicker from "./MovementCategoryPicker";
 import { X } from "lucide-react";
-import { today, type Category, type Movement } from "../../lib/api";
+import { monthRange, today, type Category, type Movement } from "../../lib/api";
 export type Editor =
   | { type: "movement"; value?: Movement }
   | {
@@ -40,6 +46,7 @@ export default function EntryEditor({
   options,
   label,
 }: Props) {
+  const [customBudget, setCustomBudget] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -181,14 +188,55 @@ export default function EntryEditor({
                 </select>
               </label>
               <label>
-                Mese
+                Nome del budget (facoltativo)
                 <input
-                  type="month"
-                  name="month"
-                  defaultValue={month}
-                  required
+                  name="name"
+                  maxLength={80}
+                  placeholder="Es. Vacanze estive"
                 />
               </label>
+              <label>
+                Periodo
+                <select
+                  value={customBudget ? "custom" : "month"}
+                  onChange={(e) => setCustomBudget(e.target.value === "custom")}
+                >
+                  <option value="month">Mese</option>
+                  <option value="custom">Intervallo di date</option>
+                </select>
+              </label>
+              {customBudget ? (
+                <div className="form-grid">
+                  <label>
+                    Dal
+                    <input
+                      name="start"
+                      type="date"
+                      defaultValue={monthRange(month).start}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Al
+                    <input
+                      name="end"
+                      type="date"
+                      defaultValue={monthRange(month).end}
+                      required
+                    />
+                  </label>
+                </div>
+              ) : (
+                <label>
+                  Mese
+                  <input
+                    type="month"
+                    name="month"
+                    defaultValue={month}
+                    required
+                  />
+                </label>
+              )}
               <label>
                 Budget (€)
                 <input
@@ -201,7 +249,7 @@ export default function EntryEditor({
               </label>
               <p>
                 Salvando aggiorni l’eventuale budget della stessa categoria e
-                dello stesso mese. Zero è un obiettivo esplicito.
+                dello stesso periodo. Zero è un obiettivo esplicito.
               </p>
             </>
           )}

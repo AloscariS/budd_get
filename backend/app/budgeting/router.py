@@ -9,15 +9,17 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.auth.service import current_user
-from app.budgeting.models import Category, MonthlyBudget, Transaction
+from app.budgeting.models import Budget, Category, Transaction
 from app.budgeting.overview import overview
 from app.budgeting.queries import filtered_movements, movement_bounds, report
 from app.budgeting.schemas import (
     BudgetInput,
     BulkDelete,
     CategoryInput,
+    CategoryOrder,
     CategoryView,
     DeleteCategory,
+    SavedTransaction,
     TransactionInput,
     TransactionView,
 )
@@ -77,6 +79,18 @@ def update_category(
 ):
     """Rename, reorder or reparent a category without changing its ID."""
     return CategoryService(db, user.id).save(data, category_id)
+
+
+@router.put("/categories/{category_id}/children")
+def reorder_children(
+    category_id: int,
+    data: CategoryOrder,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Save sibling order atomically."""
+    CategoryService(db, user.id).reorder_children(category_id, data.ids)
+    return {"ok": True}
 
 
 @router.get("/categories/{category_id}/deletion")
@@ -140,17 +154,18 @@ def transaction_bounds(
     return {"start": start, "end": end} if start is not None else None
 
 
-@router.post("/transactions", response_model=TransactionView)
+@router.post("/transactions", response_model=SavedTransaction)
 def create_transaction(
     data: TransactionInput,
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
     """Record an income or expense."""
-    return TransactionService(db, user.id).save(data)
+    movement, alerts = TransactionService(db, user.id).save(data)
+    return SavedTransaction(**TransactionView.model_validate(movement).model_dump(), alerts=alerts)
 
 
-@router.put("/transactions/{transaction_id}", response_model=TransactionView)
+@router.put("/transactions/{transaction_id}", response_model=SavedTransaction)
 def update_transaction(
     transaction_id: int,
     data: TransactionInput,
@@ -158,7 +173,8 @@ def update_transaction(
     db: Session = Depends(get_db, scope="function"),
 ):
     """Edit an owned movement."""
-    return TransactionService(db, user.id).save(data, transaction_id)
+    movement, alerts = TransactionService(db, user.id).save(data, transaction_id)
+    return SavedTransaction(**TransactionView.model_validate(movement).model_dump(), alerts=alerts)
 
 
 @router.delete("/transactions/{transaction_id}")
@@ -178,7 +194,7 @@ def save_budget(
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
-    """Set an optional category/month target."""
+    """Set an optional category/period target."""
     budget = BudgetService(db, user.id).save(data)
     return {"id": budget.id}
 
@@ -190,7 +206,7 @@ def delete_budget(
     db: Session = Depends(get_db, scope="function"),
 ):
     """Remove a target so reports omit its comparison."""
-    budget = db.get(MonthlyBudget, budget_id)
+    budget = db.scalar(select(Budget).where(Budget.user_id == user.id, Budget.id == budget_id))
     if not budget or budget.user_id != user.id:
         raise HTTPException(404, "Budget non trovato")
     db.delete(budget)

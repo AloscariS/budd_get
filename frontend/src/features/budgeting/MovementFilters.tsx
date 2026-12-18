@@ -233,7 +233,6 @@ export default function MovementFilters({
               setSelection({
                 ...selection,
                 period: before,
-                offset: (selection.offset ?? 0) - 1,
               })
             }
           >
@@ -249,7 +248,6 @@ export default function MovementFilters({
               setSelection({
                 ...selection,
                 period: after,
-                offset: (selection.offset ?? 0) + 1,
               })
             }
           >

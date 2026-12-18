@@ -1,9 +1,10 @@
 """Validated inputs; financial values are integer cents."""
 
+from calendar import monthrange
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class CategoryInput(BaseModel):
@@ -32,10 +33,46 @@ class TransactionView(TransactionInput):
     id: int
 
 
+class BudgetComparison(BaseModel):
+    id: int
+    category_id: int
+    name: str | None
+    month: str | None
+    start: date
+    end: date
+    budget_cents: int
+    actual_cents: int
+    difference_cents: int
+
+
+class SavedTransaction(TransactionView):
+    alerts: list[BudgetComparison]
+
+
 class BudgetInput(BaseModel):
     category_id: int
-    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    month: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    start: date | None = None
+    end: date | None = None
+    name: str | None = Field(default=None, max_length=80)
     amount_cents: int = Field(ge=0, le=999999999999, strict=True)
+
+    @model_validator(mode="after")
+    def validate_period(self):
+        """Normalize a calendar month or validate an inclusive date range."""
+        if self.month is not None:
+            if self.start is not None or self.end is not None:
+                raise ValueError("Scegli un mese oppure un intervallo")
+            self.start = date.fromisoformat(f"{self.month}-01")
+            self.end = self.start.replace(day=monthrange(self.start.year, self.start.month)[1])
+        if not self.start or not self.end or self.start > self.end:
+            raise ValueError("Intervallo non valido")
+        self.name = (self.name or "").strip() or None
+        return self
+
+
+class CategoryOrder(BaseModel):
+    ids: list[int] = Field(min_length=2)
 
 
 class DeleteCategory(BaseModel):

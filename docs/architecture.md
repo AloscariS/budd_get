@@ -9,8 +9,11 @@ after a successful request; failed operations roll back. Alembic owns the schema
   Only two levels exist. Parents and children must share owner and kind.
 - Category totals include direct movements and children once. Budget comparisons
   are independent: never sum parent and child budgets into a global target.
-- A missing MonthlyBudget row means no comparison; zero is an explicit target.
-  Monthly comparisons always use full-month actuals even for partial filters.
+- A missing Budget row means no comparison; zero is an explicit target.
+  Each target is unique by owner, category and inclusive date range.
+  Calendar months use the first and last day. Comparisons always cover the
+  full target period, even for partial filters. Saving a movement returns all
+  exceeded targets containing that date for its category and parent.
 - Categories with children cannot be deleted. Deletion previews counts and
   atomically applies reassign/delete/Unknown to movements and removes budgets.
   Unknown is protected and separate for income and expense.

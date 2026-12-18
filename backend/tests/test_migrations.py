@@ -19,7 +19,13 @@ def test_onboarding_migration(tmp_path, monkeypatch):
                 "INSERT INTO users (username, password_hash, theme) VALUES ('old', 'hash', 'light')"
             )
         )
+        db.execute(text("INSERT INTO categories VALUES (1, 1, 'Home', 'expense', NULL, 0, 0)"))
+        db.execute(text("INSERT INTO monthly_budgets VALUES (42, 1, 1, '2024-02', 0)"))
     command.upgrade(config, "head")
+    with engine.connect() as db:
+        assert db.execute(
+            text('SELECT id, start, "end", amount_cents, name FROM budgets')
+        ).one() == (42, "2024-02-01", "2024-02-29", 0, None)
     with Session(engine) as db, db.begin():
         existing = db.get(User, 1)
         assert existing.initialized is True

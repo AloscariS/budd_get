@@ -1,7 +1,7 @@
 # budd_get
 
 Una web app personale per registrare entrate e
-uscite, capire dove spendi e confrontare le spese con budget mensili facoltativi.
+uscite, capire dove spendi e confrontare le spese con budget mensili o personalizzati.
 
 Questa prima versione include account e password, categorie e sottocategorie,
 movimenti modificabili, dashboard con grafici e filtri temporali, budget opzionali
@@ -118,7 +118,7 @@ Sostituisci `mario` con il nome utente che preferisci:
 docker compose exec backend python -m app.cli create-user mario
 ```
 
-Inserisci una password di almeno 12 caratteri e confermala. Durante la digitazione
+Inserisci una password di almeno 8 caratteri e confermala. Durante la digitazione
 non compaiono caratteri: è previsto. Non inserire la password nel comando.
 Risultato atteso: `Account updated. You can now sign in.`
 
@@ -131,14 +131,20 @@ Usa proprio `localhost`, non `127.0.0.1`, perché l’origine deve coincidere co
 2. Per una sottocategoria, seleziona un genitore dello stesso tipo.
 3. Premi **Nuovo movimento**, scegli categoria e importo e salva. La data viene
    rilevata quando apri l’inserimento; puoi cambiarla.
-4. In **Panoramica** e **Movimenti**, il filtro **Mese** parte dalla stessa data
-   del mese precedente. Puoi selezionare **Anno**, **Tutto** o **Personalizzato**.
+4. In **Panoramica** e **Movimenti**, **Mese** e **Anno** selezionano il mese e
+   l’anno solare correnti. Ogni sezione mantiene il periodo durante la navigazione.
+   **Vedi tutti** apre i movimenti del periodo della panoramica per quella visita.
+   Sono disponibili anche **Tutto** e **Personalizzato**.
    Le frecce scorrono i periodi adiacenti. Il confronto nella **Panoramica** usa
    gli stessi filtri e termina il giorno prima del periodo selezionato. Per filtrare le
    ricorrenze, spunta **Movimento ricorrente** quando crei o modifichi un movimento.
-5. In **Budget → Imposta budget**, imposta un obiettivo mensile facoltativo.
+5. In **Budget → Imposta budget**, scegli una categoria, un mese o un intervallo
+   inclusivo e un eventuale nome. Ogni movimento salvato segnala i budget superati
+   per la categoria e il suo genitore. Il confronto copre sempre l’intero periodo.
+6. In **Categorie → Riordina sottocategorie**, trascina le righe o usa le frecce.
+   Il nuovo ordine viene salvato a ogni spostamento.
 
-Per modificare un movimento, premi la sua descrizione nella tabella. Per eliminare
+Per modificare un movimento, premi la sua riga nella tabella. Per eliminare
 una categoria principale, sposta o elimina prima le sottocategorie. La conferma
 mostra quanti movimenti e budget sono coinvolti e ti fa scegliere il destino dei
 movimenti. I budget associati alla categoria eliminata vengono rimossi.
@@ -314,5 +320,5 @@ presentare questa versione come distribuzione open source con diritti di riuso.
 | Account non trovato | Crea l’account via CLI nella stessa installazione/database del backend. |
 | API non raggiungibile | Controlla `docker compose logs backend frontend`, oppure entrambi i terminali locali. |
 | Nessun movimento visibile | Verifica le date del filtro e quelle dei movimenti. |
-| Budget senza confronto | Imposta un budget per categoria e mese incluso nel filtro; nessun confronto è creato automaticamente. |
+| Budget senza confronto | Imposta un budget per categoria e periodo sovrapposto al filtro; nessun confronto è creato automaticamente. |
 | SQLite bloccato | Evita altre istanze backend sullo stesso file e filesystem di rete. |

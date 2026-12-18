@@ -146,31 +146,24 @@ export default function CategoryFields({
             <option value="income">Entrata</option>
           </select>
         </label>
-        {value ? (
-          <label>
-            Ordine
-            <input
-              name="position"
-              type="number"
-              min="0"
-              defaultValue={value.position}
-              required
-            />
-          </label>
-        ) : (
-          <input
-            type="hidden"
-            name="position"
-            value={cats.reduce(
-              (position, category) =>
-                category.kind === kind &&
-                category.parent_id === (Number(parentId) || null)
-                  ? Math.max(position, category.position + 1)
-                  : position,
-              0,
-            )}
-          />
-        )}
+        <input
+          type="hidden"
+          name="position"
+          value={
+            value &&
+            value.kind === kind &&
+            value.parent_id === (Number(parentId) || null)
+              ? value.position
+              : cats.reduce(
+                  (position, category) =>
+                    category.kind === kind &&
+                    category.parent_id === (Number(parentId) || null)
+                      ? Math.max(position, category.position + 1)
+                      : position,
+                  0,
+                )
+          }
+        />
       </div>
       <label>
         Categoria principale

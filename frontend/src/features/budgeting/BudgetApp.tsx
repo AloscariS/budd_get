@@ -5,11 +5,12 @@ import Categories from "./Categories";
 import EntryEditor, { type Editor } from "./EntryEditor";
 import Overview from "./Overview";
 import MovementFilters, { useMovementFilters } from "./MovementFilters";
-import type { Period } from "./overviewPeriods";
+import { periodLabel, type Period } from "./overviewPeriods";
 import { Brand, Empty, SectionTitle } from "./components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
+  X,
   PanelLeftClose,
   PanelLeftOpen,
   CircleHelp,
@@ -29,6 +30,7 @@ import {
   monthRange,
   today,
   type Account,
+  type Budget,
   type Category,
   type Movement,
   type Report,
@@ -57,6 +59,7 @@ export default function BudgetApp() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [alerts, setAlerts] = useState<Budget[]>([]);
   const [notice, setNotice] = useState("");
   const user = account.data;
   const categories = useQuery({
@@ -66,7 +69,11 @@ export default function BudgetApp() {
   });
   const cats = categories.data || [];
   const visibleCategories = cats.filter((category) => !category.system);
-  const movementFilters = useMovementFilters(visibleCategories);
+  const overviewFilters = useMovementFilters(visibleCategories);
+  const savedFilters = useMovementFilters(visibleCategories);
+  const linkedFilters = useMovementFilters(visibleCategories);
+  const [fromOverview, setFromOverview] = useState(false);
+  const movementFilters = fromOverview ? linkedFilters : savedFilters;
   const movementParams = movementFilters.params.toString();
   useEffect(() => {
     setSelected([]);
@@ -115,6 +122,7 @@ export default function BudgetApp() {
     setBusy(true);
     setError("");
     try {
+      setAlerts([]);
       await action();
       await cache.invalidateQueries();
       if (close) setEditor(null);
@@ -125,14 +133,14 @@ export default function BudgetApp() {
       setBusy(false);
     }
   }
-  const write = (path: string, method: string, data?: unknown) =>
-    api(path, method, data, user?.csrf);
+  const write = <T,>(path: string, method: string, data?: unknown) =>
+    api<T>(path, method, data, user?.csrf);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     void run(async () => {
-      if (editor?.type === "movement")
-        await write(
+      if (editor?.type === "movement") {
+        const result = await write<{ alerts: Budget[] }>(
           `/transactions${editor.value ? `/${editor.value.id}` : ""}`,
           editor.value ? "PUT" : "POST",
           {
@@ -143,6 +151,8 @@ export default function BudgetApp() {
             recurring: data.has("recurring"),
           },
         );
+        setAlerts(result.alerts);
+      }
       if (editor?.type === "category")
         await write(
           `/categories${editor.value ? `/${editor.value.id}` : ""}`,
@@ -156,12 +166,22 @@ export default function BudgetApp() {
             position: Number(data.get("position")),
           },
         );
-      if (editor?.type === "budget")
+      if (editor?.type === "budget") {
+        const month = String(data.get("month") || "");
+        const period = month
+          ? monthRange(month)
+          : { start: String(data.get("start")), end: String(data.get("end")) };
+        if (period.start > period.end)
+          throw new Error("La data iniziale deve precedere quella finale.");
         await write("/budgets", "PUT", {
           category_id: Number(data.get("category")),
-          month: data.get("month"),
+          name: data.get("name"),
+          ...(month ? { month } : period),
           amount_cents: cents(data.get("amount")),
         });
+        setMonth(period.start.slice(0, 7));
+        setRange(period);
+      }
       if (editor?.type === "delete")
         await write(`/categories/${editor.value.id}`, "DELETE", {
           action: data.get("action"),
@@ -263,8 +283,23 @@ export default function BudgetApp() {
           {items.map((t) => {
             const income =
               cats.find((c) => c.id === t.category_id)?.kind === "income";
+            const toggle = () =>
+              setSelected((ids) =>
+                ids.includes(t.id)
+                  ? ids.filter((id) => id !== t.id)
+                  : [...ids, t.id],
+              );
+            const activate = () => {
+              if (section === "Movimenti" && selecting) return toggle();
+              setError("");
+              setEditor({ type: "movement", value: t });
+            };
             return (
-              <tr key={t.id}>
+              <tr
+                key={t.id}
+                onClick={activate}
+                className={selected.includes(t.id) ? "is-selected" : ""}
+              >
                 {section === "Movimenti" && selecting && (
                   <td>
                     <input
@@ -272,24 +307,13 @@ export default function BudgetApp() {
                       type="checkbox"
                       aria-label={`Seleziona ${t.description}`}
                       checked={selected.includes(t.id)}
-                      onChange={(e) =>
-                        setSelected((ids) =>
-                          e.target.checked
-                            ? [...ids, t.id]
-                            : ids.filter((id) => id !== t.id),
-                        )
-                      }
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={toggle}
                     />
                   </td>
                 )}
                 <td>
-                  <button
-                    className="text-button movement-name"
-                    onClick={() => {
-                      setError("");
-                      setEditor({ type: "movement", value: t });
-                    }}
-                  >
+                  <button className="text-button movement-name">
                     {t.description}
                   </button>
                 </td>
@@ -309,7 +333,8 @@ export default function BudgetApp() {
                   <button
                     className="text-button muted"
                     aria-label={`Elimina ${t.description}`}
-                    onClick={() => {
+                    onClick={(event) => {
+                      event.stopPropagation();
                       if (confirm(`Eliminare il movimento “${t.description}”?`))
                         void run(() =>
                           write(`/transactions/${t.id}`, "DELETE"),
@@ -363,6 +388,7 @@ export default function BudgetApp() {
               aria-current={section === name ? "page" : undefined}
               className={section === name ? "active" : ""}
               onClick={() => {
+                setFromOverview(false);
                 setSection(name);
                 setError("");
               }}
@@ -456,6 +482,29 @@ export default function BudgetApp() {
               {error || queryError?.message}
             </p>
           )}
+          {alerts.length > 0 && (
+            <aside className="budget-banner card" role="alert">
+              <div>
+                {alerts.map((b) => (
+                  <p key={b.id}>
+                    <strong>
+                      Budget {b.name && "“" + b.name + "” "}superato di{" "}
+                      {money(-b.difference_cents)}
+                    </strong>
+                    <br />
+                    {label(b.category_id)} · {periodLabel(b)}
+                  </p>
+                ))}
+              </div>
+              <button
+                className="icon-button"
+                aria-label="Chiudi avviso"
+                onClick={() => setAlerts([])}
+              >
+                <X size={18} />
+              </button>
+            </aside>
+          )}
           {notice && (
             <div className="sr-only" role="status">
               {notice}
@@ -464,7 +513,18 @@ export default function BudgetApp() {
           {section === "Panoramica" && (
             <Overview
               categories={visibleCategories}
-              categoryLabel={label}
+              chartCategories={cats}
+              filters={overviewFilters}
+              viewAll={() => {
+                linkedFilters.setSelection(overviewFilters.selection);
+                linkedFilters.setCategoryIds([]);
+                linkedFilters.setKind("");
+                linkedFilters.setRecurring("");
+                setFromOverview(true);
+                setError("");
+                setSection("Movimenti");
+                window.scrollTo(0, 0);
+              }}
               renderMovements={movementsTable}
             />
           )}
@@ -551,15 +611,16 @@ export default function BudgetApp() {
             <section className="card">
               <SectionTitle
                 title="Previsto e speso"
-                subtitle="Confronti su mesi interi. Categorie e sottocategorie hanno obiettivi indipendenti."
+                subtitle="Confronti sull’intero periodo di ciascun budget. Categorie e sottocategorie hanno obiettivi indipendenti."
               />
               {data?.budgets.length ? (
                 <div className="budget-grid">
                   {data.budgets.map((b) => (
                     <article className="budget-item" key={b.id}>
                       <div>
-                        <strong>{label(b.category_id)}</strong>
-                        <span>{b.month}</span>
+                        <strong>{b.name || label(b.category_id)}</strong>
+                        {b.name && <span>{label(b.category_id)}</span>}
+                        <span>{periodLabel(b)}</span>
                       </div>
                       <p>
                         <strong>{money(b.actual_cents)}</strong>
@@ -597,7 +658,7 @@ export default function BudgetApp() {
               ) : (
                 <Empty
                   title="Nessun budget impostato"
-                  text="Imposta un budget mensile su una categoria o sottocategoria per confrontare previsto e speso."
+                  text="Scegli una categoria e imposta un budget per un mese o un intervallo di date."
                 />
               )}
             </section>
@@ -605,6 +666,12 @@ export default function BudgetApp() {
           {section === "Categorie" && (
             <Categories
               cats={visibleCategories}
+              busy={busy}
+              reorder={(id, ids) =>
+                run(() =>
+                  write("/categories/" + id + "/children", "PUT", { ids }),
+                )
+              }
               edit={(next) => {
                 setError("");
                 setEditor(next);

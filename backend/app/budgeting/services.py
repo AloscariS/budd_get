@@ -3,7 +3,8 @@
 from fastapi import HTTPException
 from sqlalchemy import delete, exists, func, select, update
 
-from app.budgeting.models import Category, MonthlyBudget, Transaction
+from app.budgeting.models import Budget, Category, Transaction
+from app.budgeting.queries import budget_comparisons
 
 
 class CategoryService:
@@ -12,7 +13,9 @@ class CategoryService:
 
     def get(self, category_id):
         """Return an owned category or raise 404."""
-        category = self.db.get(Category, category_id)
+        category = self.db.scalar(
+            select(Category).where(Category.user_id == self.user_id, Category.id == category_id)
+        )
         if not category or category.user_id != self.user_id:
             raise HTTPException(404, "Categoria non trovata")
         return category
@@ -26,7 +29,9 @@ class CategoryService:
             raise HTTPException(422, "Inserisci un nome")
         children = (
             self.db.scalar(
-                select(func.count()).select_from(Category).where(Category.parent_id == category_id)
+                select(func.count())
+                .select_from(Category)
+                .where(Category.user_id == self.user_id, Category.parent_id == category_id)
             )
             if category_id
             else 0
@@ -47,9 +52,11 @@ class CategoryService:
         if category_id and category.kind != data.kind:
             used = any(
                 self.db.scalar(
-                    select(func.count()).select_from(model).where(model.category_id == category_id)
+                    select(func.count())
+                    .select_from(model)
+                    .where(model.user_id == self.user_id, model.category_id == category_id)
                 )
-                for model in (Transaction, MonthlyBudget)
+                for model in (Transaction, Budget)
             )
             if used or children:
                 raise HTTPException(
@@ -62,6 +69,22 @@ class CategoryService:
         self.db.flush()
         return category
 
+    def reorder_children(self, parent_id, ids):
+        """Apply one complete permutation of the owner's current siblings."""
+        self.get(parent_id)
+        children = {
+            child.id: child
+            for child in self.db.scalars(
+                select(Category).where(
+                    Category.user_id == self.user_id, Category.parent_id == parent_id
+                )
+            )
+        }
+        if len(ids) != len(children) or set(ids) != children.keys():
+            raise HTTPException(409, "Sottocategorie non valide. Aggiorna la lista e riprova.")
+        for position, child_id in enumerate(ids):
+            children[child_id].position = position
+
     def preview(self, category_id):
         """Count records affected by a category deletion."""
         self.get(category_id)
@@ -69,15 +92,17 @@ class CategoryService:
             "transactions": self.db.scalar(
                 select(func.count())
                 .select_from(Transaction)
-                .where(Transaction.category_id == category_id)
+                .where(Transaction.user_id == self.user_id, Transaction.category_id == category_id)
             ),
             "budgets": self.db.scalar(
                 select(func.count())
-                .select_from(MonthlyBudget)
-                .where(MonthlyBudget.category_id == category_id)
+                .select_from(Budget)
+                .where(Budget.user_id == self.user_id, Budget.category_id == category_id)
             ),
             "children": self.db.scalar(
-                select(func.count()).select_from(Category).where(Category.parent_id == category_id)
+                select(func.count())
+                .select_from(Category)
+                .where(Category.user_id == self.user_id, Category.parent_id == category_id)
             ),
         }
 
@@ -90,7 +115,11 @@ class CategoryService:
                 "Sposta o elimina prima le sottocategorie; Unknown non è eliminabile",
             )
         if data.action == "delete":
-            self.db.execute(delete(Transaction).where(Transaction.category_id == category_id))
+            self.db.execute(
+                delete(Transaction).where(
+                    Transaction.user_id == self.user_id, Transaction.category_id == category_id
+                )
+            )
         else:
             if data.action == "unknown":
                 target = self.db.scalar(
@@ -115,10 +144,12 @@ class CategoryService:
                 raise HTTPException(409, "Scegli un’altra categoria dello stesso tipo")
             self.db.execute(
                 update(Transaction)
-                .where(Transaction.category_id == category_id)
+                .where(Transaction.user_id == self.user_id, Transaction.category_id == category_id)
                 .values(category_id=target.id)
             )
-        self.db.execute(delete(MonthlyBudget).where(MonthlyBudget.category_id == category_id))
+        self.db.execute(
+            delete(Budget).where(Budget.user_id == self.user_id, Budget.category_id == category_id)
+        )
         self.db.delete(category)
 
 
@@ -128,7 +159,11 @@ class TransactionService:
 
     def get(self, transaction_id):
         """Return an owned movement or raise 404."""
-        movement = self.db.get(Transaction, transaction_id)
+        movement = self.db.scalar(
+            select(Transaction).where(
+                Transaction.user_id == self.user_id, Transaction.id == transaction_id
+            )
+        )
         if not movement or movement.user_id != self.user_id:
             raise HTTPException(404, "Movimento non trovato")
         return movement
@@ -149,7 +184,11 @@ class TransactionService:
             setattr(movement, key, value.strip() if key == "description" else value)
         self.db.add(movement)
         self.db.flush()
-        return movement
+        ids = [category.id]
+        if category.parent_id:
+            ids.append(category.parent_id)
+        comparisons = budget_comparisons(self.db, self.user_id, data.date, data.date, ids)
+        return movement, [row for row in comparisons if row["difference_cents"] < 0]
 
 
 class BudgetService:
@@ -157,18 +196,20 @@ class BudgetService:
         self.db, self.user_id = db, user_id
 
     def save(self, data):
-        """Upsert an explicit monthly target, including zero."""
+        """Upsert an explicit period target, including zero."""
         CategoryService(self.db, self.user_id).get(data.category_id)
         budget = self.db.scalar(
-            select(MonthlyBudget).where(
-                MonthlyBudget.user_id == self.user_id,
-                MonthlyBudget.category_id == data.category_id,
-                MonthlyBudget.month == data.month,
+            select(Budget).where(
+                Budget.user_id == self.user_id,
+                Budget.category_id == data.category_id,
+                Budget.start == data.start,
+                Budget.end == data.end,
             )
         )
         if not budget:
-            budget = MonthlyBudget(user_id=self.user_id, **data.model_dump())
+            budget = Budget(user_id=self.user_id, **data.model_dump(exclude={"month"}))
             self.db.add(budget)
+        budget.name = data.name
         budget.amount_cents = data.amount_cents
         self.db.flush()
         return budget

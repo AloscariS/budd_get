@@ -83,7 +83,7 @@ def overview(
         comparison_start: Optional start of a calendar-aligned comparison.
 
     Returns:
-        Filtered totals, time series, expense distribution, and recent movements.
+        Filtered totals, time series, category distributions, and recent movements.
     """
     if start is None:
         start, end = movement_bounds(db, user_id)
@@ -96,6 +96,7 @@ def overview(
             "granularity": None,
             "series": [],
             "categories": [],
+            "breakdown": [],
             "movements": [],
         }
 
@@ -121,7 +122,7 @@ def overview(
     series = _series(start, end, granularity)
     totals = {"income": 0, "expense": 0}
     previous = totals.copy()
-    distribution, recent = {}, []
+    distribution, direct, recent = {}, {}, []
     for movement in db.scalars(movements):
         category = categories[movement.category_id]
         if movement.date < start:
@@ -129,6 +130,7 @@ def overview(
             continue
         totals[category.kind] += movement.amount_cents
         series[_bucket(movement.date, granularity)][category.kind] += movement.amount_cents
+        direct[category.id] = direct.get(category.id, 0) + movement.amount_cents
         if category.kind == "expense":
             group = category.parent_id or category.id
             if category.id in selected and group not in selected:
@@ -150,5 +152,6 @@ def overview(
             {"id": key, "name": categories[key].name, "amount": amount}
             for key, amount in sorted(distribution.items(), key=lambda item: (-item[1], item[0]))
         ],
+        "breakdown": [{"id": key, "amount": amount} for key, amount in direct.items()],
         "movements": [TransactionView.model_validate(movement) for movement in recent],
     }

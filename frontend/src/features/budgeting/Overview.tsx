@@ -1,21 +1,24 @@
 import { useState, type ReactNode } from "react";
-import { ChartColumn, ChartLine, CalendarRange } from "lucide-react";
+import {
+  ArrowRight,
+  ChartColumn,
+  ChartLine,
+  CalendarRange,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bar,
   CartesianGrid,
-  Cell,
   ComposedChart,
   Legend,
   Line,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { api, money, type Category, type Movement } from "../../lib/api";
+import CategoryPie from "./CategoryPie";
 import { Empty, SectionTitle } from "./components";
 import MovementFilters, { useMovementFilters } from "./MovementFilters";
 import {
@@ -40,7 +43,7 @@ type OverviewData = {
   previous: Summary | null;
   granularity: "day" | "week" | "month" | "year" | null;
   series: { date: string; income: number; expense: number; balance: number }[];
-  categories: { id: number; name: string; amount: number }[];
+  breakdown: { id: number; amount: number }[];
   movements: Movement[];
 };
 
@@ -98,10 +101,10 @@ function delta(
 
 function OverviewCharts({
   data,
-  categoryLabel,
+  categories,
 }: {
   data: OverviewData;
-  categoryLabel: (id: number) => string;
+  categories: Category[];
 }) {
   const [bars, setBars] = useState(true);
   const [line, setLine] = useState(true);
@@ -122,11 +125,6 @@ function OverviewCharts({
     });
     return format.format(new Date(date));
   };
-  const expense = data.current?.expense || 0;
-  const distribution = data.categories.map((row) => ({
-    ...row,
-    name: categoryLabel(row.id) || row.name,
-  }));
   return (
     <div className="overview-charts">
       <section className="card">
@@ -226,63 +224,31 @@ function OverviewCharts({
           />
         )}
       </section>
-      <section className="card">
-        <SectionTitle title="Incidenza delle spese per categoria" />
-        {expense ? (
-          <div className="overview-distribution">
-            <ResponsiveContainer width="100%" height={160}>
-              <PieChart>
-                <Pie
-                  data={distribution}
-                  dataKey="amount"
-                  nameKey="name"
-                  innerRadius={45}
-                  outerRadius={70}
-                  stroke="none"
-                  isAnimationActive={false}
-                >
-                  {distribution.map((row, i) => (
-                    <Cell key={row.id} fill={palette[i % palette.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(v) => money(Number(v))}
-                  contentStyle={tooltip}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-            <ol>
-              {distribution.map((row, i) => (
-                <li key={row.id}>
-                  <i style={{ background: palette[i % palette.length] }} />
-                  <span>{row.name}</span>
-                  <strong>{money(row.amount)}</strong>
-                  <small>{percent.format((row.amount / expense) * 100)}%</small>
-                </li>
-              ))}
-            </ol>
-          </div>
-        ) : (
-          <Empty
-            title="Nessuna uscita"
-            text="Le categorie sono mostrate quando ci sono spese nel periodo e nei filtri selezionati."
-          />
-        )}
-      </section>
+      {(["expense", "income"] as const).map((kind) => (
+        <CategoryPie
+          key={kind}
+          kind={kind}
+          categories={categories}
+          breakdown={data.breakdown}
+        />
+      ))}
     </div>
   );
 }
 
 export default function Overview({
   categories,
-  categoryLabel,
+  chartCategories,
+  filters,
+  viewAll,
   renderMovements,
 }: {
   categories: Category[];
-  categoryLabel: (id: number) => string;
+  chartCategories: Category[];
+  filters: ReturnType<typeof useMovementFilters>;
+  viewAll: () => void;
   renderMovements: (items: Movement[]) => ReactNode;
 }) {
-  const filters = useMovementFilters(categories);
   const { selection, params } = filters;
   const [compare, setCompare] = useState(true);
   params.set("compare", String(compare));
@@ -360,10 +326,17 @@ export default function Overview({
               );
             })}
           </div>
-          <OverviewCharts data={data} categoryLabel={categoryLabel} />
+          <OverviewCharts data={data} categories={chartCategories} />
           <section className="card movements">
             <SectionTitle title="Ultimi movimenti" />
             {renderMovements(data.movements)}
+            <button
+              type="button"
+              className="text-button view-all"
+              onClick={viewAll}
+            >
+              Vedi tutti <ArrowRight size={16} />
+            </button>
           </section>
         </>
       )}

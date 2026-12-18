@@ -38,9 +38,9 @@ def main():
         user = db.scalar(select(User).where(User.username == args.value))
         if (args.command == "create-user") == bool(user):
             parser.error("Account already exists" if user else "Account not found")
-        password = getpass.getpass("New password (at least 12 characters): ")
+        password = getpass.getpass("New password (at least 8 characters): ")
         if (
-            len(password) < 12
+            len(password) < 8
             or len(password) > 1024
             or password != getpass.getpass("Confirm password: ")
         ):
