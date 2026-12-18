@@ -130,7 +130,7 @@ export default function EntryEditor({
   return (
     <div
       className="modal-backdrop"
-      onClick={(e) => {
+      onPointerDown={(e) => {
         if (e.target !== e.currentTarget || busy) return;
         if (emojiOpen) setEmojiOpen(false);
         else requestClose();

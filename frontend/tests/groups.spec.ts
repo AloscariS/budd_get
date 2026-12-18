@@ -126,7 +126,29 @@ test("standalone categories, filtered downloads and confirmed group removal", as
 
   await button("Nuova categoria").click();
   await emoji.click();
-  await button("Emoji Casa").click();
+  await page.getByLabel("Emoji personalizzata").fill("🏠");
+  await clickBackdrop();
+  await expect(emoji).toHaveAttribute("aria-expanded", "false");
+  await expect(discard).not.toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Nuova categoria" }),
+  ).toBeVisible();
+
+  await emoji.click();
+  // Collapsing the picker under the pointer must not turn this into a backdrop click.
+  const picker = page.getByRole("group", { name: "Emoji della categoria" });
+  const box = await picker.boundingBox();
+  expect(box).not.toBeNull();
+  const dialogBox = await page
+    .getByRole("dialog", { name: "Nuova categoria" })
+    .boundingBox();
+  expect(dialogBox).not.toBeNull();
+  await page.mouse.click(
+    dialogBox!.x + dialogBox!.width - 10,
+    box!.y + box!.height - 10,
+  );
+  await expect(emoji).toHaveAttribute("aria-expanded", "false");
+  await expect(discard).not.toBeVisible();
   await clickBackdrop();
   await expect(discard).toBeVisible();
   await button("Continua a modificare").click();
