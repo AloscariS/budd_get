@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { Category } from "../../lib/api";
+import { categoryPath, groupStyle } from "./catalog";
 import { useDismissible } from "./useDismissible";
 
 const searchText = (value: string) =>
@@ -9,11 +10,9 @@ const searchText = (value: string) =>
 export default function MovementCategoryPicker({
   categories,
   initialId,
-  label,
 }: {
   categories: Category[];
   initialId?: number;
-  label: (id: number) => string;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -23,16 +22,11 @@ export default function MovementCategoryPicker({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(-1);
   useDismissible(open, panel, input, () => setOpen(false));
-  const parents = new Set(categories.map((category) => category.parent_id));
-  const options = categories.filter(
-    (category) => !category.system && !parents.has(category.id),
-  );
-  const path = (category: Category) =>
-    `${category.kind === "income" ? "Entrate" : "Uscite"} · ${label(category.id)}`;
+  const options = categories.filter((c) => !c.group.system);
   const results = options.filter((category) =>
     searchText(query.trim())
       .split(/\s+/)
-      .every((term) => searchText(path(category)).includes(term)),
+      .every((term) => searchText(categoryPath(category)).includes(term)),
   );
   const current = categories.find((category) => category.id === selected);
   const activeId = results[active]
@@ -41,9 +35,9 @@ export default function MovementCategoryPicker({
 
   useEffect(() => {
     input.current?.setCustomValidity(
-      selected === undefined ? "Seleziona una categoria dai risultati." : "",
+      !current ? "Seleziona una categoria dai risultati." : "",
     );
-  }, [selected]);
+  }, [current]);
   useEffect(() => {
     if (open && activeId)
       document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
@@ -75,12 +69,14 @@ export default function MovementCategoryPicker({
           aria-required="true"
           autoComplete="off"
           placeholder="Cerca una categoria"
-          value={open ? query : current ? path(current) : ""}
+          style={open ? undefined : groupStyle(current?.group)}
+          value={open ? query : current ? categoryPath(current) : ""}
           onFocus={show}
           onClick={show}
           onBlur={() => setOpen(false)}
           onChange={(event) => {
             setOpen(true);
+            setSelected(undefined);
             setQuery(event.target.value);
             setActive(0);
           }}
@@ -115,7 +111,7 @@ export default function MovementCategoryPicker({
           <ul
             id={`${id}-options`}
             role="listbox"
-            aria-label="Categorie terminali"
+            aria-label="Categorie disponibili"
           >
             {results.map((category, index) => (
               <li
@@ -127,7 +123,9 @@ export default function MovementCategoryPicker({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(category)}
               >
-                {path(category)}
+                <span style={groupStyle(category.group)}>
+                  {categoryPath(category)}
+                </span>
               </li>
             ))}
           </ul>
@@ -135,12 +133,6 @@ export default function MovementCategoryPicker({
             <small role="status">Nessuna categoria trovata.</small>
           )}
         </>
-      )}
-      {current && parents.has(current.id) && (
-        <small>
-          Il movimento conserva la categoria attuale. Per cambiarla, scegli una
-          categoria terminale.
-        </small>
       )}
     </div>
   );

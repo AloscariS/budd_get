@@ -3,9 +3,7 @@
 from calendar import monthrange
 from datetime import date
 
-from sqlalchemy import select
-
-from app.budgeting.models import Category
+from app.budgeting.models import Group
 from app.budgeting.queries import filtered_movements, movement_bounds
 from app.budgeting.schemas import TransactionView
 
@@ -67,7 +65,17 @@ def _summary(totals, start, end):
 
 
 def overview(
-    db, user_id, start, end, *, category_ids, kind, recurring, compare, comparison_start=None
+    db,
+    user_id,
+    start,
+    end,
+    *,
+    group_ids,
+    category_ids,
+    kind,
+    recurring,
+    compare,
+    comparison_start=None,
 ):
     """Return statistics and recent movements for one owner.
 
@@ -76,7 +84,8 @@ def overview(
         user_id: Authenticated owner.
         start: Inclusive first date, or None to use all movements.
         end: Inclusive last date, or None to use all movements.
-        category_ids: Category IDs, including selected parents' children.
+        group_ids: Include all members of the selected groups.
+        category_ids: Include individual categories in the same union.
         kind: Optional income or expense filter.
         recurring: Optional recurrence filter.
         compare: Include the preceding interval.
@@ -95,7 +104,6 @@ def overview(
             "previous": None,
             "granularity": None,
             "series": [],
-            "categories": [],
             "breakdown": [],
             "movements": [],
         }
@@ -107,13 +115,12 @@ def overview(
         if previous_start is None and start.toordinal() > days:
             previous_start = date.fromordinal(start.toordinal() - days)
     previous_end = date.fromordinal(start.toordinal() - 1) if previous_start else None
-    categories = {c.id: c for c in db.scalars(select(Category).where(Category.user_id == user_id))}
-    selected = set(category_ids)
     movements = filtered_movements(
         user_id,
         previous_start or start,
         end,
-        category_ids=selected,
+        group_ids=group_ids,
+        category_ids=category_ids,
         kind=kind,
         recurring=recurring,
     )
@@ -122,20 +129,14 @@ def overview(
     series = _series(start, end, granularity)
     totals = {"income": 0, "expense": 0}
     previous = totals.copy()
-    distribution, direct, recent = {}, {}, []
-    for movement in db.scalars(movements):
-        category = categories[movement.category_id]
+    direct, recent = {}, []
+    for movement, kind in db.execute(movements.add_columns(Group.kind)):
         if movement.date < start:
-            previous[category.kind] += movement.amount_cents
+            previous[kind] += movement.amount_cents
             continue
-        totals[category.kind] += movement.amount_cents
-        series[_bucket(movement.date, granularity)][category.kind] += movement.amount_cents
-        direct[category.id] = direct.get(category.id, 0) + movement.amount_cents
-        if category.kind == "expense":
-            group = category.parent_id or category.id
-            if category.id in selected and group not in selected:
-                group = category.id
-            distribution[group] = distribution.get(group, 0) + movement.amount_cents
+        totals[kind] += movement.amount_cents
+        series[_bucket(movement.date, granularity)][kind] += movement.amount_cents
+        direct[movement.category_id] = direct.get(movement.category_id, 0) + movement.amount_cents
         if len(recent) < 5:
             recent.append(movement)
 
@@ -148,10 +149,6 @@ def overview(
         "previous": _summary(previous, previous_start, previous_end) if previous_start else None,
         "granularity": granularity,
         "series": [{**row, "balance": row["income"] - row["expense"]} for row in series.values()],
-        "categories": [
-            {"id": key, "name": categories[key].name, "amount": amount}
-            for key, amount in sorted(distribution.items(), key=lambda item: (-item[1], item[0]))
-        ],
         "breakdown": [{"id": key, "amount": amount} for key, amount in direct.items()],
         "movements": [TransactionView.model_validate(movement) for movement in recent],
     }

@@ -7,16 +7,35 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class CategoryInput(BaseModel):
+class NamedInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=80)
+
+
+class GroupInput(NamedInput):
+    name: str = Field(
+        min_length=1,
+        max_length=80,
+        pattern=r"^[^/\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u20e3\uFE0F]+$",
+    )
     kind: Literal["income", "expense"]
-    parent_id: int | None = None
-    position: int = Field(default=0, ge=0)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+
+
+class CategoryInput(NamedInput):
+    group_id: int = Field(gt=0, strict=True)
 
 
 class CategoryView(CategoryInput):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    position: int
+
+
+class GroupView(GroupInput):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    position: int
     system: bool
 
 
@@ -35,7 +54,8 @@ class TransactionView(TransactionInput):
 
 class BudgetComparison(BaseModel):
     id: int
-    category_id: int
+    category_id: int | None
+    group_id: int | None
     name: str | None
     month: str | None
     start: date
@@ -50,7 +70,8 @@ class SavedTransaction(TransactionView):
 
 
 class BudgetInput(BaseModel):
-    category_id: int
+    category_id: int | None = Field(default=None, gt=0, strict=True)
+    group_id: int | None = Field(default=None, gt=0, strict=True)
     month: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
     start: date | None = None
     end: date | None = None
@@ -60,6 +81,8 @@ class BudgetInput(BaseModel):
     @model_validator(mode="after")
     def validate_period(self):
         """Normalize a calendar month or validate an inclusive date range."""
+        if (self.category_id is None) == (self.group_id is None):
+            raise ValueError("Scegli un gruppo oppure una categoria")
         if self.month is not None:
             if self.start is not None or self.end is not None:
                 raise ValueError("Scegli un mese oppure un intervallo")

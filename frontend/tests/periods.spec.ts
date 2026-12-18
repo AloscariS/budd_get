@@ -37,9 +37,13 @@ test("calendar periods, charts, category order and budget alerts", async ({
     },
   ];
   for (const { kind, name, entries } of groups) {
-    const parent_id = await create("categories", { kind, name });
+    const group_id = await create("groups", {
+      kind,
+      name,
+      color: kind === "income" ? "#117461" : "#515cb0",
+    });
     for (const { name, date, amount_cents } of entries) {
-      const category_id = await create("categories", { kind, name, parent_id });
+      const category_id = await create("categories", { name, group_id });
       await create("transactions", {
         date,
         category_id,
@@ -76,7 +80,12 @@ test("calendar periods, charts, category order and budget alerts", async ({
     .getByRole("navigation")
     .getByRole("button", { name: "Categorie" })
     .click();
-  await button("Riordina sottocategorie").click();
+  await page.screenshot({
+    path: "../docs/categories-preview.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await button("Riordina categorie").click();
   const rows = page
     .locator(".sort-row")
     .filter({ hasText: /Affitto|Bollette/ });
@@ -85,7 +94,9 @@ test("calendar periods, charts, category order and budget alerts", async ({
   await button("Budget").click();
   await button("Imposta budget").click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Categoria").selectOption({ label: "Uscite · Casa" });
+  await dialog
+    .getByLabel("Gruppo o categoria")
+    .selectOption({ label: "Gruppo · Casa" });
   await dialog.getByLabel("Nome del budget").fill("Fine anno");
   await dialog.getByLabel("Periodo").selectOption("custom");
   await dialog.getByLabel("Dal", { exact: true }).fill("2025-12-17");

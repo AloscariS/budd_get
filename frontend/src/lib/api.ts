@@ -1,11 +1,18 @@
-export type Category = {
+export type Group = {
   id: number;
   name: string;
   kind: "income" | "expense";
-  parent_id: number | null;
+  color: string | null;
   position: number;
   system: boolean;
 };
+export type CategoryRecord = {
+  id: number;
+  group_id: number;
+  name: string;
+  position: number;
+};
+export type Category = CategoryRecord & { group: Group };
 export type Movement = {
   id: number;
   description: string;
@@ -24,13 +31,20 @@ export type Report = {
   income: number;
   expense: number;
   balance: number;
-  categories: { id: number; name: string; kind: string; amount: number }[];
+  groups: {
+    id: number;
+    name: string;
+    kind: string;
+    color: string | null;
+    amount: number;
+  }[];
   months: { month: string; income: number; expense: number }[];
   budgets: Budget[];
 };
 export type Budget = {
   id: number;
-  category_id: number;
+  category_id: number | null;
+  group_id: number | null;
   name: string | null;
   start: string;
   end: string;

@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.auth.service import current_user
-from app.budgeting.models import Budget, Category, Transaction
+from app.budgeting.catalog import Catalog
+from app.budgeting.models import Budget, Transaction
 from app.budgeting.overview import overview
 from app.budgeting.queries import filtered_movements, movement_bounds, report
 from app.budgeting.schemas import (
@@ -19,11 +20,13 @@ from app.budgeting.schemas import (
     CategoryOrder,
     CategoryView,
     DeleteCategory,
+    GroupInput,
+    GroupView,
     SavedTransaction,
     TransactionInput,
     TransactionView,
 )
-from app.budgeting.services import BudgetService, CategoryService, TransactionService
+from app.budgeting.services import BudgetService, TransactionService
 from app.core.database import get_db
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
@@ -48,16 +51,58 @@ def bulk_delete(
     return {"deleted": len(ids)}
 
 
+@router.get("/groups", response_model=list[GroupView])
+def groups(user: User = Depends(current_user), db: Session = Depends(get_db, scope="function")):
+    """List the owner's groups."""
+    return Catalog(db, user.id).groups()
+
+
+@router.post("/groups", response_model=GroupView)
+def create_group(
+    data: GroupInput,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Create a group with an explicit kind."""
+    return Catalog(db, user.id).save_group(data)
+
+
+@router.put("/groups/{group_id}", response_model=GroupView)
+def update_group(
+    group_id: int,
+    data: GroupInput,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Update a group's name, color or kind."""
+    return Catalog(db, user.id).save_group(data, group_id)
+
+
+@router.get("/groups/{group_id}/deletion")
+def preview_group(
+    group_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Preview removal of a group."""
+    return Catalog(db, user.id).preview_group(group_id)
+
+
+@router.delete("/groups/{group_id}")
+def delete_group(
+    group_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Delete an empty group and its targets."""
+    Catalog(db, user.id).remove_group(group_id)
+    return {"ok": True}
+
+
 @router.get("/categories", response_model=list[CategoryView])
 def categories(user: User = Depends(current_user), db: Session = Depends(get_db, scope="function")):
-    """List the owner's category tree in display order."""
-    return list(
-        db.scalars(
-            select(Category)
-            .where(Category.user_id == user.id)
-            .order_by(Category.position, Category.id)
-        )
-    )
+    """List the owner's categories in display order."""
+    return Catalog(db, user.id).categories()
 
 
 @router.post("/categories", response_model=CategoryView)
@@ -66,8 +111,8 @@ def create_category(
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
-    """Create a category or subcategory."""
-    return CategoryService(db, user.id).save(data)
+    """Create a category in an existing group."""
+    return Catalog(db, user.id).save_category(data)
 
 
 @router.put("/categories/{category_id}", response_model=CategoryView)
@@ -77,19 +122,19 @@ def update_category(
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
-    """Rename, reorder or reparent a category without changing its ID."""
-    return CategoryService(db, user.id).save(data, category_id)
+    """Rename or move a category without changing its ID."""
+    return Catalog(db, user.id).save_category(data, category_id)
 
 
-@router.put("/categories/{category_id}/children")
-def reorder_children(
-    category_id: int,
+@router.put("/groups/{group_id}/order")
+def reorder_categories(
+    group_id: int,
     data: CategoryOrder,
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
-    """Save sibling order atomically."""
-    CategoryService(db, user.id).reorder_children(category_id, data.ids)
+    """Save category order within one group."""
+    Catalog(db, user.id).reorder(group_id, data.ids)
     return {"ok": True}
 
 
@@ -100,7 +145,7 @@ def preview(
     db: Session = Depends(get_db, scope="function"),
 ):
     """Preview the records involved in deletion."""
-    return CategoryService(db, user.id).preview(category_id)
+    return Catalog(db, user.id).preview_category(category_id)
 
 
 @router.delete("/categories/{category_id}")
@@ -111,7 +156,7 @@ def delete_category(
     db: Session = Depends(get_db, scope="function"),
 ):
     """Execute a confirmed category deletion policy."""
-    CategoryService(db, user.id).remove(category_id, data)
+    Catalog(db, user.id).remove_category(category_id, data)
     return {"ok": True}
 
 
@@ -127,6 +172,7 @@ def validate_range(start, end):
 def transactions(
     start: date | None = None,
     end: date | None = None,
+    group_ids: Annotated[list[int] | None, Query()] = None,
     category_ids: Annotated[list[int] | None, Query()] = None,
     kind: Literal["income", "expense"] | None = None,
     recurring: bool | None = None,
@@ -138,7 +184,13 @@ def transactions(
     return list(
         db.scalars(
             filtered_movements(
-                user.id, start, end, category_ids=category_ids, kind=kind, recurring=recurring
+                user.id,
+                start,
+                end,
+                group_ids=group_ids,
+                category_ids=category_ids,
+                kind=kind,
+                recurring=recurring,
             )
         )
     )
@@ -229,6 +281,7 @@ def dashboard(
 def overview_data(
     start: date | None = None,
     end: date | None = None,
+    group_ids: Annotated[list[int] | None, Query()] = None,
     category_ids: Annotated[list[int] | None, Query()] = None,
     kind: Literal["income", "expense"] | None = None,
     recurring: bool | None = None,
@@ -246,7 +299,8 @@ def overview_data(
         user.id,
         start,
         end,
-        category_ids=category_ids or [],
+        category_ids=category_ids,
+        group_ids=group_ids,
         kind=kind,
         recurring=recurring,
         compare=compare,

@@ -5,7 +5,7 @@ from datetime import date
 from sqlalchemy import update
 
 from app.auth.models import User
-from app.budgeting.models import Category, Transaction
+from app.budgeting.models import Category, Group, Transaction
 
 
 def initialize_account(db, user_id: int) -> int | None:
@@ -24,27 +24,21 @@ def initialize_account(db, user_id: int) -> int | None:
     if not claimed.rowcount:
         return None
     categories = {}
-    for parent_name, children in [
-        ("Necessità", ["🏠Casa", "🍛Spesa/Cibo", "🩺Sanità", "🚌Trasporti"]),
-        ("Extra", ["🍽️Cibo Fuori", "🎬Intrattenimento", "✈️Viaggi", "🎁Regali"]),
-    ]:
-        parent = Category(
-            user_id=user_id, name=parent_name, kind="expense", position=len(categories)
-        )
-        db.add(parent)
+    for position, (group_name, kind, names) in enumerate(
+        [
+            ("Necessità", "expense", ["🏠Casa", "🍛Spesa/Cibo", "🩺Sanità", "🚌Trasporti"]),
+            ("Extra", "expense", ["🍽️Cibo Fuori", "🎬Intrattenimento", "✈️Viaggi", "🎁Regali"]),
+            ("Lavoro", "income", ["💼Stipendio", "💰Extra"]),
+        ]
+    ):
+        group = Group(user_id=user_id, name=group_name, kind=kind, position=position)
+        db.add(group)
         db.flush()
-        for position, name in enumerate(children):
-            child = Category(
-                user_id=user_id, name=name, kind="expense", parent_id=parent.id, position=position
-            )
-            db.add(child)
+        for index, name in enumerate(names):
+            category = Category(user_id=user_id, name=name, group_id=group.id, position=index)
+            db.add(category)
             db.flush()
-            categories[name] = child.id
-    for position, name in enumerate(["💼Stipendio", "💰Extra"]):
-        category = Category(user_id=user_id, name=name, kind="income", position=position)
-        db.add(category)
-        db.flush()
-        categories[name] = category.id
+            categories[name] = category.id
     year = date.today().year
     examples = [
         (1, 5, "💼Stipendio", "Stipendio", 220000),

@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { Smile } from "lucide-react";
-import type { Category } from "../../lib/api";
+import type { Category, Group } from "../../lib/api";
 import { useDismissible } from "./useDismissible";
+import { groupStyle } from "./catalog";
 import { categoryName } from "./categoryNames";
 
 const emojis = [
@@ -33,14 +34,12 @@ const emojis = [
 
 export default function CategoryFields({
   value,
-  parent,
-  kind: initialKind = "expense",
-  cats,
+  group,
+  groups,
 }: {
   value?: Category;
-  parent?: Category;
-  kind?: Category["kind"];
-  cats: Category[];
+  group?: Group;
+  groups: Group[];
 }) {
   const initial = categoryName(value?.name || "");
   const [emoji, setEmoji] = useState(initial.emoji);
@@ -48,11 +47,8 @@ export default function CategoryFields({
   const panel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useDismissible(open, panel, trigger, () => setOpen(false));
-  const [kind, setKind] = useState(value?.kind || parent?.kind || initialKind);
-  const [parentId, setParentId] = useState(
-    String(value?.parent_id || parent?.id || ""),
-  );
-  const hasChildren = cats.some((c) => c.parent_id === value?.id);
+  const [groupId, setGroupId] = useState(value?.group_id ?? group?.id);
+  const selected = groups.find((g) => g.id === groupId);
   return (
     <>
       <div className="category-name-field">
@@ -130,70 +126,88 @@ export default function CategoryFields({
           </button>
         </div>
       )}
-      <div className="form-grid">
-        <label>
-          Tipo
-          <select
-            name="kind"
-            aria-label="Tipo"
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as Category["kind"]);
-              setParentId("");
-            }}
-          >
-            <option value="expense">Uscita</option>
-            <option value="income">Entrata</option>
-          </select>
-        </label>
-        <input
-          type="hidden"
-          name="position"
-          value={
-            value &&
-            value.kind === kind &&
-            value.parent_id === (Number(parentId) || null)
-              ? value.position
-              : cats.reduce(
-                  (position, category) =>
-                    category.kind === kind &&
-                    category.parent_id === (Number(parentId) || null)
-                      ? Math.max(position, category.position + 1)
-                      : position,
-                  0,
-                )
-          }
-        />
-      </div>
       <label>
-        Categoria principale
+        Gruppo
         <select
-          name="parent"
-          value={parentId}
-          onChange={(e) => setParentId(e.target.value)}
+          style={groupStyle(selected)}
+          name="group"
+          aria-label="Gruppo"
+          value={groupId ?? ""}
+          required
+          onChange={(event) => setGroupId(Number(event.target.value))}
         >
-          <option value="">Nessuna: categoria principale</option>
-          {!hasChildren &&
-            cats
-              .filter(
-                (c) =>
-                  !c.parent_id &&
-                  !c.system &&
-                  c.id !== value?.id &&
-                  c.kind === kind,
-              )
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.kind === "income" ? "Entrate" : "Uscite"} · {c.name}
-                </option>
-              ))}
+          <option value="">Scegli un gruppo</option>
+          {groups.map((g) => (
+            <option style={groupStyle(g)} key={g.id} value={g.id}>
+              {g.name} · {g.kind === "income" ? "Entrata" : "Uscita"}
+            </option>
+          ))}
         </select>
       </label>
-      <small>
-        {hasChildren
-          ? "Sposta o elimina le sottocategorie prima di spostare questa categoria."
-          : "Sono disponibili due livelli: categoria e sottocategoria."}
-      </small>
+      {value && selected && value.group_id !== selected.id && (
+        <small>
+          Lo spostamento aggiorna anche i movimenti storici e i confronti dei
+          due gruppi. I budget della categoria la seguono.
+        </small>
+      )}
+    </>
+  );
+}
+
+export function GroupFields({ value }: { value?: Group }) {
+  const [colored, setColored] = useState(!!value?.color);
+  return (
+    <>
+      <label>
+        Nome del gruppo
+        <input
+          name="name"
+          required
+          maxLength={80}
+          pattern=".*\S.*"
+          defaultValue={value?.name}
+          placeholder="Es. Casa"
+        />
+      </label>
+      <label>
+        Tipo
+        <select
+          name="kind"
+          aria-label="Tipo"
+          required
+          defaultValue={value?.kind ?? ""}
+        >
+          <option value="" disabled>
+            Scegli il tipo
+          </option>
+          <option value="expense">Uscita</option>
+          <option value="income">Entrata</option>
+        </select>
+      </label>
+      {value && (
+        <small>
+          Puoi cambiare il tipo solo se il gruppo e le sue categorie non hanno
+          movimenti o budget.
+        </small>
+      )}
+      <label className="check-inline">
+        <input
+          type="checkbox"
+          name="colored"
+          checked={colored}
+          onChange={(e) => setColored(e.target.checked)}
+        />
+        Colore personalizzato
+      </label>
+      <label hidden={!colored} className="group-color">
+        Colore del gruppo
+        <input
+          type="color"
+          disabled={!colored}
+          name="color"
+          defaultValue={value?.color ?? "#117461"}
+        />
+      </label>
     </>
   );
 }

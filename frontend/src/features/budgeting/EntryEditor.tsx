@@ -1,27 +1,29 @@
-import {
-  useEffect,
-  useState,
-  useRef,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import CategoryFields from "./CategoryFields";
+import { useEffect, useState, useRef, type FormEvent } from "react";
+import { categoryPath, groupStyle, CategoryLabel } from "./catalog";
+import CategoryFields, { GroupFields } from "./CategoryFields";
 import MovementCategoryPicker from "./MovementCategoryPicker";
 import { X } from "lucide-react";
-import { monthRange, today, type Category, type Movement } from "../../lib/api";
+import {
+  monthRange,
+  today,
+  type Category,
+  type Group,
+  type Movement,
+} from "../../lib/api";
 export type Editor =
   | { type: "movement"; value?: Movement }
+  | { type: "category"; value?: Category; group?: Group }
+  | { type: "group"; value?: Group }
   | {
-      type: "category";
-      value?: Category;
-      parent?: Category;
-      kind?: Category["kind"];
+      type: "deleteGroup";
+      value: Group;
+      counts: { categories: number; budgets: number };
     }
   | { type: "budget" }
   | {
       type: "delete";
       value: Category;
-      counts: { transactions: number; budgets: number; children: number };
+      counts: { transactions: number; budgets: number };
     };
 
 type Props = {
@@ -32,8 +34,7 @@ type Props = {
   error: string;
   close: () => void;
   submit: (event: FormEvent<HTMLFormElement>) => void;
-  options: () => ReactNode;
-  label: (id: number) => string;
+  groups: Group[];
 };
 export default function EntryEditor({
   editor,
@@ -43,10 +44,16 @@ export default function EntryEditor({
   error,
   close,
   submit,
-  options,
-  label,
+  groups,
 }: Props) {
   const [customBudget, setCustomBudget] = useState(false);
+  const [action, setAction] = useState("unknown");
+  const [target, setTarget] = useState("");
+  const [scope, id] = target.split(":");
+  const selectedGroup =
+    scope === "group"
+      ? groups.find((g) => g.id === Number(id))
+      : cats.find((c) => c.id === Number(id))?.group;
   const dialogRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -57,7 +64,7 @@ export default function EntryEditor({
       if (event.key !== "Tab" || !element) return;
       const items = [
         ...element.querySelectorAll<HTMLElement>(
-          "button:not(:disabled), input:not([type=hidden]), select",
+          "button:not(:disabled), input:not([type=hidden]):not(:disabled), select",
         ),
       ];
       const first = items[0],
@@ -100,19 +107,33 @@ export default function EntryEditor({
           <X />
         </button>
         <h2 id="dialog-title">
-          {editor.type === "movement"
-            ? editor.value
-              ? "Modifica movimento"
-              : "Nuovo movimento"
-            : editor.type === "category"
-              ? editor.value
-                ? "Modifica categoria"
-                : editor.parent
-                  ? "Nuova sottocategoria"
-                  : "Nuova categoria"
-              : editor.type === "budget"
-                ? "Imposta un budget"
-                : `Elimina ${editor.value.name}`}
+          {editor.type === "movement" ? (
+            editor.value ? (
+              "Modifica movimento"
+            ) : (
+              "Nuovo movimento"
+            )
+          ) : editor.type === "group" ? (
+            editor.value ? (
+              "Modifica gruppo"
+            ) : (
+              "Nuovo gruppo"
+            )
+          ) : editor.type === "category" ? (
+            editor.value ? (
+              "Modifica categoria"
+            ) : (
+              "Nuova categoria"
+            )
+          ) : editor.type === "budget" ? (
+            "Imposta un budget"
+          ) : editor.type === "deleteGroup" ? (
+            "Elimina gruppo " + editor.value.name
+          ) : (
+            <>
+              Elimina <CategoryLabel category={editor.value} />
+            </>
+          )}
         </h2>
         <form onSubmit={submit}>
           {editor.type === "movement" && (
@@ -155,9 +176,8 @@ export default function EntryEditor({
               <MovementCategoryPicker
                 categories={cats}
                 initialId={editor.value?.category_id}
-                label={label}
               />
-              {!cats.some((category) => !category.system) && (
+              {!cats.some((category) => !category.group.system) && (
                 <p>Crea prima una categoria nella sezione Categorie.</p>
               )}
               <label className="check-inline">
@@ -170,21 +190,45 @@ export default function EntryEditor({
               </label>
             </>
           )}
+          {editor.type === "group" && <GroupFields value={editor.value} />}
           {editor.type === "category" && (
             <CategoryFields
               value={editor.value}
-              parent={editor.parent}
-              kind={editor.kind}
-              cats={cats}
+              group={editor.group}
+              groups={groups}
             />
           )}
           {editor.type === "budget" && (
             <>
               <label>
-                Categoria
-                <select name="category" aria-label="Categoria" required>
-                  <option value="">Scegli una categoria</option>
-                  {options()}
+                Gruppo o categoria
+                <select
+                  name="target"
+                  aria-label="Gruppo o categoria"
+                  value={target}
+                  onChange={(event) => setTarget(event.target.value)}
+                  style={groupStyle(selectedGroup)}
+                  required
+                >
+                  <option value="">Scegli un gruppo o una categoria</option>
+                  {groups.map((g) => (
+                    <optgroup key={g.id} label={g.name}>
+                      <option style={groupStyle(g)} value={"group:" + g.id}>
+                        Gruppo · {g.name}
+                      </option>
+                      {cats
+                        .filter((c) => c.group_id === g.id)
+                        .map((c) => (
+                          <option
+                            style={groupStyle(g)}
+                            key={c.id}
+                            value={"category:" + c.id}
+                          >
+                            {categoryPath(c)}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
                 </select>
               </label>
               <label>
@@ -248,11 +292,23 @@ export default function EntryEditor({
                 />
               </label>
               <p>
-                Salvando aggiorni l’eventuale budget della stessa categoria e
-                dello stesso periodo. Zero è un obiettivo esplicito.
+                Il salvataggio aggiorna il budget dello stesso gruppo o
+                categoria per il periodo scelto. Zero è un obiettivo esplicito.
               </p>
             </>
           )}
+          {editor.type === "deleteGroup" &&
+            (editor.counts.categories ? (
+              <p className="error">
+                Sposta o elimina prima le categorie del gruppo (
+                {editor.counts.categories}).
+              </p>
+            ) : (
+              <p>
+                Il gruppo è vuoto. Verranno rimossi anche i suoi budget (
+                {editor.counts.budgets}).
+              </p>
+            ))}
           {editor.type === "delete" && (
             <>
               <p>
@@ -260,46 +316,56 @@ export default function EntryEditor({
                 <strong>{editor.counts.transactions} movimenti</strong> e{" "}
                 <strong>{editor.counts.budgets} budget</strong>.
               </p>
-              {editor.counts.children ? (
-                <p className="error">
-                  Prima sposta o elimina le {editor.counts.children}{" "}
-                  sottocategorie.
-                </p>
-              ) : (
-                <>
-                  <p>
-                    I budget associati verranno rimossi. Scegli come gestire i
-                    movimenti:
-                  </p>
-                  <label>
-                    Azione
-                    <select name="action">
-                      <option value="unknown">Lascia senza categoria</option>
-                      <option value="reassign">
-                        Riassegna a un’altra categoria
-                      </option>
-                      <option value="delete">Elimina i movimenti</option>
-                    </select>
-                  </label>
-                  <label>
-                    Destinazione (per riassegnazione)
-                    <select name="target">
-                      <option value="">Scegli una destinazione</option>
-                      {cats
-                        .filter(
-                          (c) =>
-                            !c.system &&
-                            c.id !== editor.value.id &&
-                            c.kind === editor.value.kind,
-                        )
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {label(c.id)}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                </>
+
+              <p>
+                I budget associati verranno rimossi. Scegli come gestire i
+                movimenti.
+              </p>
+              <label>
+                Azione
+                <select
+                  name="action"
+                  value={action}
+                  onChange={(e) => setAction(e.target.value)}
+                >
+                  <option value="unknown">Lascia senza categoria</option>
+                  <option value="reassign">
+                    Riassegna a un’altra categoria
+                  </option>
+                  <option value="delete">Elimina i movimenti</option>
+                </select>
+              </label>
+              {action === "reassign" && (
+                <label>
+                  Destinazione
+                  <select
+                    name="target"
+                    required
+                    value={target}
+                    onChange={(e) => setTarget(e.target.value)}
+                    style={groupStyle(
+                      cats.find((c) => c.id === Number(target))?.group,
+                    )}
+                  >
+                    <option value="">Scegli una destinazione</option>
+                    {cats
+                      .filter(
+                        (c) =>
+                          !c.group.system &&
+                          c.id !== editor.value.id &&
+                          c.group.kind === editor.value.group.kind,
+                      )
+                      .map((c) => (
+                        <option
+                          key={c.id}
+                          value={c.id}
+                          style={groupStyle(c.group)}
+                        >
+                          {categoryPath(c)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
               )}
             </>
           )}
@@ -320,12 +386,13 @@ export default function EntryEditor({
             <button
               className="primary"
               disabled={
-                busy || (editor.type === "delete" && editor.counts.children > 0)
+                busy ||
+                (editor.type === "deleteGroup" && editor.counts.categories > 0)
               }
             >
               {busy
                 ? "Salvataggio…"
-                : editor.type === "delete"
+                : editor.type === "delete" || editor.type === "deleteGroup"
                   ? "Conferma eliminazione"
                   : "Salva"}
             </button>

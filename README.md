@@ -3,30 +3,31 @@
 Una web app personale per registrare entrate e
 uscite, capire dove spendi e confrontare le spese con budget mensili o personalizzati.
 
-Questa prima versione include account e password, categorie e sottocategorie,
+L’app include account e password, gruppi e categorie,
 movimenti modificabili, dashboard con grafici e filtri temporali, budget opzionali
 e temi chiaro/scuro. La preferenza del tema si trova in **Impostazioni → Aspetto →
 Tema** ed è salvata nell’account. Valuta iniziale: EUR. Lingua dell’interfaccia: italiano.
 
-**Esempio:** crea `Uscite → Casa → Affitto`, registra un pagamento di 700 € e,
+Crea ad esempio il gruppo Casa di tipo Uscita e la categoria `Casa/Affitto`, registra un pagamento di 700 € e,
 se vuoi, imposta un budget di 1.000 € per Casa. Il totale Casa include Affitto.
 Le categorie senza budget mostrano soltanto i dati effettivi. Zero è un budget
-esplicito. I confronti sono sempre per mese intero, anche usando filtri parziali.
+esplicito. I confronti coprono sempre tutto il periodo del budget, anche usando filtri parziali.
 
 Investimenti, AI, Telegram e importazione Excel sono sviluppi futuri.
 
 Al primo accesso di un nuovo account trovi categorie iniziali con emoji e dieci
 movimenti `[Esempio]` tra gennaio e marzo dell’anno corrente. Seleziona **Tutto**
 in **Panoramica** per vederli. Gli esempi sono modificabili ed eliminabili e
-non ricompaiono ai login successivi. Gli account esistenti restano invariati.
+non ricompaiono ai login successivi. Gli account esistenti non ricevono esempi.
 In **Movimenti → Seleziona movimenti** puoi selezionare singole righe oppure
 **Seleziona tutti nel periodo**, quindi confermare l’eliminazione multipla.
 Cambiare periodo o sezione azzera la selezione; massimo 1.000 movimenti per operazione.
 
-In **Categorie** puoi cercare nomi, scegliere un’emoji facoltativa accanto al nome
-e usare **+** sulla riga di una categoria per creare una sottocategoria.
-Le sottocategorie non possono avere altri livelli. Le emoji sono modificabili
-e rimovibili anche sulle categorie esistenti.
+In **Categorie** puoi cercare gruppi e categorie. Ogni gruppo ha un tipo
+(Entrata o Uscita) e un colore facoltativo, che si applica a tutte le sue
+etichette. Puoi usare emoji solo nei nomi delle categorie. Non usare `/` nel
+nome del gruppo. Puoi avere sia `Casa/Affitto` sia `Viaggi/Affitto`, ma i nomi
+nello stesso gruppo devono essere distinti anche ignorando le maiuscole.
 
 ![Panoramica di budd_get con dati sintetici di prova](docs/preview.png)
 
@@ -127,8 +128,9 @@ Risultato atteso: `Account updated. You can now sign in.`
 Apri **[http://localhost:3000](http://localhost:3000)** e accedi con il tuo account.
 Usa proprio `localhost`, non `127.0.0.1`, perché l’origine deve coincidere con `.env`.
 
-1. Apri **Categorie → Nuova categoria** e crea una categoria di tipo Uscita o Entrata.
-2. Per una sottocategoria, seleziona un genitore dello stesso tipo.
+1. Apri **Categorie → Nuovo gruppo**, scegli il tipo e, se vuoi, un colore.
+2. Usa **+** sul gruppo per aggiungere una categoria. I gruppi vuoti non
+   compaiono nel selettore dei movimenti.
 3. Premi **Nuovo movimento**, scegli categoria e importo e salva. La data viene
    rilevata quando apri l’inserimento; puoi cambiarla.
 4. In **Panoramica** e **Movimenti**, **Mese** e **Anno** selezionano il mese e
@@ -138,16 +140,39 @@ Usa proprio `localhost`, non `127.0.0.1`, perché l’origine deve coincidere co
    Le frecce scorrono i periodi adiacenti. Il confronto nella **Panoramica** usa
    gli stessi filtri e termina il giorno prima del periodo selezionato. Per filtrare le
    ricorrenze, spunta **Movimento ricorrente** quando crei o modifichi un movimento.
-5. In **Budget → Imposta budget**, scegli una categoria, un mese o un intervallo
+5. In **Budget → Imposta budget**, scegli un gruppo o una categoria, un mese o un intervallo
    inclusivo e un eventuale nome. Ogni movimento salvato segnala i budget superati
-   per la categoria e il suo genitore. Il confronto copre sempre l’intero periodo.
-6. In **Categorie → Riordina sottocategorie**, trascina le righe o usa le frecce.
+   per la categoria e il suo gruppo. Il confronto copre sempre l’intero periodo.
+6. In **Categorie → Riordina categorie**, trascina le righe o usa le frecce.
    Il nuovo ordine viene salvato a ogni spostamento.
 
-Per modificare un movimento, premi la sua riga nella tabella. Per eliminare
-una categoria principale, sposta o elimina prima le sottocategorie. La conferma
-mostra quanti movimenti e budget sono coinvolti e ti fa scegliere il destino dei
-movimenti. I budget associati alla categoria eliminata vengono rimossi.
+Per modificare un movimento, premi la sua riga. Per rinominare o spostare una
+categoria, premi la riga in **Categorie** e scegli il gruppo. Lo storico e i
+budget della categoria la seguono. I totali dei gruppi vengono ricalcolati.
+La matita sul gruppo permette di cambiarne nome, colore e tipo. Per proteggere
+lo storico, il cambio di tipo e lo spostamento tra tipi diversi sono consentiti
+solo in assenza di movimenti e budget interessati.
+
+Puoi eliminare solo gruppi vuoti. La conferma mostra i budget che saranno
+rimossi. Per una categoria scegli se eliminare i movimenti, riassegnarli
+a un’altra categoria dello stesso tipo o lasciarli senza categoria. In questo
+caso il sistema conserva il segno originale in un gruppo protetto.
+
+### Aggiornamento dei dati esistenti
+
+Prima di aggiornare, crea un backup del database SQLite. La migrazione Alembic
+`0005` converte le categorie con sottocategorie in gruppi e conserva i loro
+budget a livello di gruppo. Se esistono anche movimenti diretti, conserva una
+categoria dedicata con il nome e l’ID originali. Le categorie autonome e i loro
+budget rimangono associati, nei gruppi **Altre entrate** o **Altre uscite**.
+Le categorie di sistema restano separate per tipo.
+
+La migrazione rimuove emoji e barre dai nomi dei gruppi e distingue gli
+omonimi nello stesso ambito con suffissi numerici. Conserva nel campo
+`original_name` i nomi che ha dovuto cambiare. Non accorpa movimenti e non
+modifica importi, date o ricorrenze. Prima di avviare l’API applica le
+migrazioni come indicato nella procedura di installazione. Per tornare alla
+versione precedente serve ripristinare il backup e il codice precedente.
 
 ### 7. Arresta o riprendi
 
@@ -320,5 +345,5 @@ presentare questa versione come distribuzione open source con diritti di riuso.
 | Account non trovato | Crea l’account via CLI nella stessa installazione/database del backend. |
 | API non raggiungibile | Controlla `docker compose logs backend frontend`, oppure entrambi i terminali locali. |
 | Nessun movimento visibile | Verifica le date del filtro e quelle dei movimenti. |
-| Budget senza confronto | Imposta un budget per categoria e periodo sovrapposto al filtro; nessun confronto è creato automaticamente. |
+| Budget senza confronto | Imposta un budget per gruppo o categoria e periodo sovrapposto al filtro; nessun confronto è creato automaticamente. |
 | SQLite bloccato | Evita altre istanze backend sullo stesso file e filesystem di rete. |

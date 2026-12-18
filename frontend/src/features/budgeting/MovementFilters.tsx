@@ -5,7 +5,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
-import type { Category } from "../../lib/api";
+import type { Category, Group } from "../../lib/api";
 import {
   adjacentPeriod,
   calendarPeriod,
@@ -16,6 +16,7 @@ import {
   type Preset,
   type Selection,
 } from "./overviewPeriods";
+import { CategoryLabel, groupStyle } from "./catalog";
 import { useDismissible } from "./useDismissible";
 
 const presets = {
@@ -25,11 +26,13 @@ const presets = {
   custom: "Personalizzato",
 } as const;
 
-export function useMovementFilters(categories: Category[]) {
+export function useMovementFilters(categories: Category[], groups: Group[]) {
   const [selection, setSelection] = useState<Selection>(() => ({
     preset: "month",
     period: presetPeriod("month"),
   }));
+  const [groupIds, setGroupIds] = useState<number[]>([]);
+  const validGroups = groupIds.filter((id) => groups.some((g) => g.id === id));
   const [categoryIds, setCategoryIds] = useState<number[]>([]);
   const [kind, setKind] = useState("");
   const [recurring, setRecurring] = useState("");
@@ -41,12 +44,16 @@ export function useMovementFilters(categories: Category[]) {
   );
   if (kind) params.set("kind", kind);
   if (recurring) params.set("recurring", recurring);
+  for (const id of validGroups) params.append("group_ids", String(id));
   for (const id of validIds) params.append("category_ids", String(id));
   return {
     selection,
     setSelection,
     validIds,
     setCategoryIds,
+    validGroups,
+    groups,
+    setGroupIds,
     kind,
     setKind,
     recurring,
@@ -157,11 +164,19 @@ export default function MovementFilters({
     setSelection,
     validIds,
     setCategoryIds,
+    validGroups,
+    setGroupIds,
     kind,
     setKind,
     recurring,
     setRecurring,
   } = filters;
+  const groups = filters.groups.filter(
+    (group) =>
+      validGroups.includes(group.id) ||
+      categories.some((c) => c.group_id === group.id),
+  );
+  const count = validGroups.length + validIds.length;
   const [editing, setEditing] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const customPanel = useRef<HTMLFormElement>(null);
@@ -196,6 +211,7 @@ export default function MovementFilters({
   }
   function reset() {
     setCategoryIds([]);
+    setGroupIds([]);
     setKind("");
     setRecurring("");
     resetExtra?.();
@@ -277,39 +293,72 @@ export default function MovementFilters({
             onClick={() => setCategoryOpen(!categoryOpen)}
           >
             <SlidersHorizontal size={15} /> Categorie
-            {validIds.length > 0 && ` (${validIds.length})`}
+            {count > 0 && ` (${count})`}
           </button>
           {categoryOpen && (
             <div id={categoryId} className="card overview-category-options">
-              {categories
-                .filter((c) => !c.parent_id)
-                .map((root) => (
-                  <div key={root.id}>
-                    {[
-                      root,
-                      ...categories.filter((c) => c.parent_id === root.id),
-                    ].map((category) => (
+              {groups.map((group) => {
+                const checked = validGroups.includes(group.id);
+                const members = categories.filter(
+                  (c) => c.group_id === group.id,
+                );
+                return (
+                  <div key={group.id}>
+                    <label className="check-inline" style={groupStyle(group)}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          setGroupIds(
+                            checked
+                              ? validGroups.filter((id) => id !== group.id)
+                              : [...validGroups, group.id],
+                          );
+                          setCategoryIds(
+                            validIds.filter(
+                              (id) => !members.some((c) => c.id === id),
+                            ),
+                          );
+                        }}
+                      />
+                      {group.name}
+                    </label>
+                    {members.map((category) => (
                       <label
-                        className={`check-inline ${category.parent_id ? "overview-child-option" : ""}`}
+                        className="check-inline filter-member"
                         key={category.id}
                       >
                         <input
                           type="checkbox"
-                          checked={validIds.includes(category.id)}
-                          onChange={(e) =>
-                            setCategoryIds(
-                              e.target.checked
-                                ? [...validIds, category.id]
-                                : validIds.filter((id) => id !== category.id),
-                            )
-                          }
+                          checked={checked || validIds.includes(category.id)}
+                          onChange={(event) => {
+                            if (checked) {
+                              setGroupIds(
+                                validGroups.filter((id) => id !== group.id),
+                              );
+                              setCategoryIds(
+                                [
+                                  ...new Set([
+                                    ...validIds,
+                                    ...members.map((c) => c.id),
+                                  ]),
+                                ].filter((id) => id !== category.id),
+                              );
+                            } else
+                              setCategoryIds(
+                                event.target.checked
+                                  ? [...validIds, category.id]
+                                  : validIds.filter((id) => id !== category.id),
+                              );
+                          }}
                         />
-                        {category.name}
+                        <CategoryLabel category={category} />
                       </label>
                     ))}
                   </div>
-                ))}
-              {!categories.length && <p>Nessuna categoria disponibile.</p>}
+                );
+              })}
+              {!groups.length && <p>Nessuna categoria disponibile.</p>}
             </div>
           )}
         </div>

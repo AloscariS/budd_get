@@ -71,13 +71,10 @@ def test_new_account_defaults_once(client):
     year = response.json()["example_year"]
     client.headers["x-csrf-token"] = response.json()["csrf"]
     cats = client.get("/api/categories").json()
-    assert len(cats) == 12
-    assert {c["name"] for c in cats if c["parent_id"] is None} == {
-        "Necessità",
-        "Extra",
-        "💼Stipendio",
-        "💰Extra",
-    }
+    assert len(cats) == 10
+    groups = client.get("/api/groups").json()
+    assert {g["name"] for g in groups} == {"Necessità", "Extra", "Lavoro"}
+    assert all(c["group_id"] in {g["id"] for g in groups} for c in cats)
     rows = client.get(f"/api/transactions?start={year}-01-01&end={year}-03-31").json()
     assert len(rows) == 10
     assert {r["date"][5:7] for r in rows} == {"01", "02", "03"}
@@ -90,7 +87,7 @@ def test_new_account_defaults_once(client):
     )
     login(client)
     assert client.get(f"/api/transactions?start={year}-01-01&end={year}-03-31").json() == []
-    assert len(client.get("/api/categories").json()) == 12
+    assert len(client.get("/api/categories").json()) == 10
 
 
 def test_bulk_delete_atomic_and_owned(client):
@@ -116,10 +113,15 @@ def test_bulk_delete_atomic_and_owned(client):
     assert report(client)["expense"] == 0
 
 
-def category(client, name="Casa", parent=None, kind="expense"):
-    response = client.post(
-        "/api/categories", json={"name": name, "kind": kind, "parent_id": parent}
-    )
+def group(client, name="Casa", kind="expense", color=None):
+    response = client.post("/api/groups", json=dict(name=name, kind=kind, color=color))
+    assert response.status_code == 200, response.text
+    return response.json()["id"]
+
+
+def category(client, name="Casa", group_id=None, kind="expense"):
+    group_id = group_id or group(client, name, kind)
+    response = client.post("/api/categories", json=dict(name=name, group_id=group_id))
     assert response.status_code == 200, response.text
     return response.json()["id"]
 
@@ -140,17 +142,29 @@ def report(client):
     return client.get("/api/report?start=2026-12-01&end=2026-12-31").json()
 
 
-def test_new_assignments_require_leaf_categories(client):
+def test_group_names_colors_and_protected_history(client):
     login(client)
-    parent = category(client)
-    existing = movement(client, parent).json()
-    leaf = category(client, "Affitto", parent)
-    assert movement(client, parent).status_code == 422
-    data = {**existing, "description": "Correzione"}
-    url = f"/api/transactions/{existing['id']}"
-    assert client.put(url, json=data).status_code == 200
-    assert client.put(url, json={**data, "category_id": leaf}).status_code == 200
-    assert client.put(url, json=data).status_code == 422
+    for name in [" ", "Casa🏠", "🚗", "🎉 Abc", "a/b", "🇮🇹", "1️⃣"]:
+        assert client.post("/api/groups", json=dict(name=name, kind="expense")).status_code == 422
+    assert client.post("/api/groups", json=dict(name="Casa")).status_code == 422
+    assert (
+        client.post("/api/groups", json=dict(name="Casa", kind="income", color="green")).status_code
+        == 422
+    )
+    home = group(client, color="#aabbcc")
+    assert client.post("/api/groups", json=dict(name=" CASA ", kind="income")).status_code == 409
+    url = f"/api/groups/{home}"
+    rent = category(client, "Affitto", home)
+    assert (
+        client.post("/api/categories", json=dict(group_id=home, name="affitto")).status_code == 409
+    )
+    change = dict(name="Abitazione", kind="income")
+    assert client.put(url, json=change).json()["color"] == "#aabbcc"
+    movement(client, rent)
+    assert client.put(url, json={**change, "kind": "expense"}).status_code == 409
+    assert client.put(url, json={**change, "color": None}).json()["color"] is None
+    assert report(client)["income"] == 12345
+    assert client.delete(url).status_code == 409
 
 
 def test_overview_compares_adjacent_dates_with_identical_filters(client):
@@ -159,7 +173,7 @@ def test_overview_compares_adjacent_dates_with_identical_filters(client):
     assert movement(client, foreign).status_code == 200
     login(client)
     assert client.get("/api/overview").json()["period"] is None
-    home = category(client)
+    home = group(client)
     rent = category(client, "Affitto", home)
     salary = category(client, "Stipendio", kind="income")
     for day, cat, amount, recurring in [
@@ -194,15 +208,15 @@ def test_overview_compares_adjacent_dates_with_identical_filters(client):
     assert result["series"][1]["balance"] == -45000
 
     result = client.get(
-        f"{url}&kind=expense&recurring=true&category_ids={home}&category_ids={rent}"
+        f"{url}&kind=expense&recurring=true&group_ids={home}&category_ids={rent}"
     ).json()
     assert result["current"]["income"] == 0
     assert result["current"]["savings_rate"] is None
     assert result["previous"]["expense"] == 30000
-    assert result["categories"] == [{"id": home, "name": "Casa", "amount": 45000}]
+    assert result["breakdown"] == [{"id": rent, "amount": 45000}]
     assert len(result["movements"]) == 1
     filtered_list = client.get(
-        f"/api/transactions?kind=expense&recurring=true&category_ids={home}&category_ids={rent}"
+        f"/api/transactions?kind=expense&recurring=true&group_ids={home}&category_ids={rent}"
     ).json()
     assert [row["date"] for row in filtered_list] == ["2026-12-02", "2026-11-01", "2026-10-31"]
     assert client.get("/api/transactions/bounds").json() == {
@@ -225,9 +239,7 @@ def test_authentication_csrf_logout_and_theme(client):
     assert client.get("/api/categories").status_code == 401
     login(client)
     csrf = client.headers.pop("x-csrf-token")
-    assert (
-        client.post("/api/categories", json={"name": "Casa", "kind": "expense"}).status_code == 403
-    )
+    assert client.post("/api/groups", json={"name": "Casa", "kind": "expense"}).status_code == 403
     client.headers["x-csrf-token"] = csrf
     assert client.patch("/api/auth/appearance", json={"theme": "dark"}).status_code == 200
     assert client.get("/api/auth/me").json()["theme"] == "dark"
@@ -237,21 +249,21 @@ def test_authentication_csrf_logout_and_theme(client):
 
 def test_budgets_missing_zero_and_no_double_counting(client):
     login(client)
-    root = category(client)
+    root = group(client)
     child = category(client, "Affitto", root)
     assert movement(client, child).status_code == 200
     assert report(client)["expense"] == 12345
     assert report(client)["budgets"] == []
-    for cid, amount in [(root, 20000), (child, 0)]:
+    for key, cid, amount in [("group_id", root, 20000), ("category_id", child, 0)]:
         assert (
             client.put(
                 "/api/budgets",
-                json={"category_id": cid, "month": "2026-12", "amount_cents": amount},
+                json={key: cid, "month": "2026-12", "amount_cents": amount},
             ).status_code
             == 200
         )
     result = report(client)
-    assert result["categories"][0]["amount"] == 12345
+    assert result["groups"][0]["amount"] == 12345
     assert [b["actual_cents"] for b in result["budgets"]] == [12345, 12345]
     assert result["budgets"][1]["budget_cents"] == 0
     client.delete(f"/api/budgets/{result['budgets'][1]['id']}")
@@ -261,7 +273,7 @@ def test_budgets_missing_zero_and_no_double_counting(client):
 @pytest.mark.parametrize("action", ["unknown", "reassign", "delete"])
 def test_category_deletion_policies(client, action):
     login(client)
-    root = category(client)
+    root = group(client)
     child = category(client, "Affitto", root)
     target = category(client, "Altro")
     movement(client, child)
@@ -269,10 +281,7 @@ def test_category_deletion_policies(client, action):
         "/api/budgets",
         json={"category_id": child, "month": "2026-12", "amount_cents": 500},
     )
-    assert (
-        client.request("DELETE", f"/api/categories/{root}", json={"action": "delete"}).status_code
-        == 409
-    )
+    assert client.delete(f"/api/groups/{root}").status_code == 409
     assert (
         client.request(
             "DELETE",
@@ -285,45 +294,79 @@ def test_category_deletion_policies(client, action):
     assert result["budgets"] == []
     assert result["expense"] == (0 if action == "delete" else 12345)
     if action == "unknown":
-        assert any(c["name"] == "Unknown" for c in result["categories"])
+        fallback = next(g for g in client.get("/api/groups").json() if g["system"])
+        assert result["groups"][0]["id"] == fallback["id"]
+        row = client.get("/api/transactions").json()[0]
+        assert movement(client, row["category_id"]).status_code == 409
+        assert client.put(f"/api/transactions/{row['id']}", json=row).status_code == 200
+        assert client.delete(f"/api/groups/{fallback['id']}").status_code == 409
 
 
-def test_owner_isolation_tree_validation_and_rename(client):
+def test_owner_isolation_move_and_rename(client):
     login(client)
-    root = category(client)
+    root = group(client)
+    other = group(client, "Vacanze")
+    income = group(client, "Salario", "income")
     child = category(client, "Affitto", root)
+    duplicate = category(client, "Affitto", other)
     assert (
         client.post(
-            "/api/categories",
-            json={"name": "Terzo livello", "kind": "expense", "parent_id": child},
+            "/api/categories", json=dict(name="A", group_id=root, kind="income")
         ).status_code
-        == 409
+        == 422
     )
-    assert (
-        client.post(
-            "/api/categories",
-            json={"name": "Tipo errato", "kind": "income", "parent_id": root},
-        ).status_code
-        == 409
-    )
+    assert client.post("/api/categories", json=dict(name="A")).status_code == 422
     movement(client, child)
-    assert (
-        client.put(
-            f"/api/categories/{child}",
-            json={"name": "Canone", "kind": "expense", "parent_id": root},
-        ).json()["id"]
-        == child
-    )
-    assert (
-        client.put(
-            f"/api/categories/{child}", json={"name": "Canone", "kind": "income"}
-        ).status_code
-        == 409
-    )
+    movement(client, duplicate, 99)
+    path = f"/api/categories/{child}"
+    assert client.put(path, json=dict(name="Affitto", group_id=other)).status_code == 409
+    assert client.put(path, json=dict(name="Canone", group_id=income)).status_code == 409
+    assert client.put(path, json=dict(name="Canone", group_id=other)).json()["id"] == child
+    assert client.get(f"/api/transactions?group_ids={root}").json() == []
+    assert client.get(f"/api/overview?group_ids={other}").json()["current"]["expense"] == 12444
+    assert client.get(f"/api/overview?category_ids={child}").json()["current"]["expense"] == 12345
+    assert client.delete(f"/api/groups/{root}").status_code == 200
     login(client, "bob")
     assert client.get("/api/categories").json() == []
+    assert client.get("/api/groups").json() == []
     assert movement(client, child).status_code == 404
-    assert client.get(f"/api/categories/{root}/deletion").status_code == 404
+    assert client.get(path + "/deletion").status_code == 404
+    assert client.get(f"/api/groups/{other}/deletion").status_code == 404
+    assert client.post("/api/categories", json=dict(name="A", group_id=other)).status_code == 404
+    assert client.delete(f"/api/groups/{other}").status_code == 404
+
+
+def test_budget_ownership_after_move(client):
+    login(client)
+    first = group(client)
+    second = group(client, "Viaggi")
+    income = group(client, "Lavoro", "income")
+    cat = category(client, "Auto", first)
+    period = dict(month="2026-12", amount_cents=0)
+    for scope in [dict(group_id=first), dict(group_id=second), dict(category_id=cat)]:
+        assert client.put("/api/budgets", json={**period, **scope}).status_code == 200
+    assert (
+        client.put(
+            "/api/budgets", json={**period, "category_id": cat, "group_id": first}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(f"/api/groups/{first}", json=dict(name="Casa", kind="income")).status_code == 409
+    )
+    assert (
+        client.put(f"/api/categories/{cat}", json=dict(name="Auto", group_id=income)).status_code
+        == 409
+    )
+    movement(client, cat)
+    assert (
+        client.put(f"/api/categories/{cat}", json=dict(name="Auto", group_id=second)).status_code
+        == 200
+    )
+    assert [b["actual_cents"] for b in report(client)["budgets"]] == [0, 12345, 12345]
+    assert client.get(f"/api/groups/{first}/deletion").json() == dict(categories=0, budgets=1)
+    assert client.delete(f"/api/groups/{first}").status_code == 200
+    assert len(report(client)["budgets"]) == 2
 
 
 def test_invalid_amount_range_and_rate_limit(client):
@@ -347,10 +390,10 @@ def test_invalid_amount_range_and_rate_limit(client):
 
 def test_overlapping_budgets_and_alerts(client):
     login(client)
-    home = category(client)
+    home = group(client)
     rent = category(client, "Affitto", home)
     period = dict(
-        category_id=home, name=" Casa ", start="2026-11-30", end="2026-12-10", amount_cents=500
+        group_id=home, name=" Casa ", start="2026-11-30", end="2026-12-10", amount_cents=500
     )
     url = "/api/budgets"
     target = client.put(url, json=period).json()["id"]
@@ -378,17 +421,17 @@ def test_overlapping_budgets_and_alerts(client):
     assert client.delete(f"{url}/{target}").status_code == 404
 
 
-def test_reorder_only_complete_owned_sibling_groups(client):
+def test_reorder_only_complete_owned_groups(client):
     login(client)
-    home = category(client)
+    home = group(client)
     a = category(client, "A", home)
     b = category(client, "B", home)
     other = category(client, "Auto")
-    url = f"/api/categories/{home}/children"
+    url = f"/api/groups/{home}/order"
     assert client.put(url, json={"ids": [b, a]}).status_code == 200
     for ids in [[a, a], [a, other], [a, b, b]]:
         assert client.put(url, json={"ids": ids}).status_code == 409
     rows = client.get("/api/categories").json()
-    assert [row["id"] for row in rows if row["parent_id"] == home] == [b, a]
+    assert [row["id"] for row in rows if row["group_id"] == home] == [b, a]
     login(client, "bob")
     assert client.put(url, json={"ids": [a, b]}).status_code == 404

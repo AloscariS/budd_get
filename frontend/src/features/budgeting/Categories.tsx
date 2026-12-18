@@ -1,36 +1,60 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, GripVertical, Plus, Search } from "lucide-react";
-import { api, type Category } from "../../lib/api";
+import {
+  ArrowDown,
+  ArrowUp,
+  GripVertical,
+  Plus,
+  Search,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+import { CategoryLabel, categoryPath } from "./catalog";
+import { api, type Category, type Group } from "../../lib/api";
 import { CategoryRow, Empty, SectionTitle } from "./components";
 import type { Editor } from "./EntryEditor";
 
 export default function Categories({
   cats,
+  groups,
   edit,
   error,
   busy,
   reorder,
 }: {
   cats: Category[];
+  groups: Group[];
   edit: (editor: Editor) => void;
   error: (message: string) => void;
   busy: boolean;
-  reorder: (parent: number, ids: number[]) => Promise<void>;
+  reorder: (groupId: number, ids: number[]) => Promise<void>;
 }) {
   const [ordering, setOrdering] = useState(false);
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase("it");
-  const matches = (c: Category) =>
-    c.name.toLocaleLowerCase("it").includes(query);
-  async function remove(category: Category) {
+  const matches = (name: string) =>
+    name.toLocaleLowerCase("it").includes(query);
+  const panels = groups
+    .map((group) => ({
+      group,
+      items: cats.filter(
+        (c) => c.group_id === group.id && matches(categoryPath(c)),
+      ),
+    }))
+    .filter(({ group, items }) => matches(group.name) || items.length);
+  async function remove(item: Category | Group) {
     error("");
     try {
-      const counts = await api<{
-        transactions: number;
-        budgets: number;
-        children: number;
-      }>(`/categories/${category.id}/deletion`);
-      edit({ type: "delete", value: category, counts });
+      if ("group_id" in item) {
+        const counts = await api<{ transactions: number; budgets: number }>(
+          "/categories/" + item.id + "/deletion",
+        );
+        edit({ type: "delete", value: item, counts });
+      } else {
+        const counts = await api<{ categories: number; budgets: number }>(
+          "/groups/" + item.id + "/deletion",
+        );
+        edit({ type: "deleteGroup", value: item, counts });
+      }
     } catch (e) {
       error((e as Error).message);
     }
@@ -44,7 +68,7 @@ export default function Categories({
           <input
             disabled={ordering}
             type="search"
-            placeholder="Cerca categorie e sottocategorie"
+            placeholder="Cerca gruppi e categorie"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -58,107 +82,106 @@ export default function Categories({
           }}
         >
           <GripVertical size={17} />
-          {ordering ? "Fine riordino" : "Riordina sottocategorie"}
+          {ordering ? "Fine riordino" : "Riordina categorie"}
         </button>
       </div>
       <div className="category-columns">
-        {(["income", "expense"] as const).map((kind) => {
-          const roots = cats.filter((c) => c.kind === kind && !c.parent_id);
-          const visible = roots.filter(
-            (c) =>
-              matches(c) ||
-              cats.some((s) => s.parent_id === c.id && matches(s)),
-          );
-          const children = cats.filter(
-            (c) => c.kind === kind && c.parent_id,
-          ).length;
-          return (
-            <section key={kind} className="card category-panel">
-              <SectionTitle
-                title={kind === "income" ? "Entrate" : "Uscite"}
-                subtitle={`${roots.length} ${roots.length === 1 ? "categoria" : "categorie"} · ${children} ${children === 1 ? "sottocategoria" : "sottocategorie"}`}
-                action={
+        {panels.map(({ group, items }) => (
+          <section
+            className="card category-panel"
+            style={{ borderTopColor: group.color ?? undefined }}
+            key={group.id}
+          >
+            <SectionTitle
+              title={group.name}
+              subtitle={
+                (group.kind === "income" ? "Entrata" : "Uscita") +
+                " · " +
+                items.length +
+                (items.length === 1 ? " categoria" : " categorie")
+              }
+              action={
+                <div className="category-actions">
                   <button
                     className="icon-button"
-                    aria-label={`Aggiungi categoria ${kind === "income" ? "entrata" : "uscita"}`}
+                    aria-label={"Aggiungi categoria a " + group.name}
                     title="Aggiungi categoria"
-                    onClick={() => edit({ type: "category", kind })}
+                    onClick={() => edit({ type: "category", group })}
                   >
                     <Plus size={19} />
                   </button>
-                }
-              />
-              <div className="category-list">
-                {visible.map((c) => (
-                  <div className="category-group" key={c.id}>
-                    <CategoryRow
-                      category={c}
-                      edit={(value) => edit({ type: "category", value })}
-                      remove={remove}
-                      add={
-                        !c.system
-                          ? () => edit({ type: "category", parent: c })
-                          : undefined
-                      }
-                    />
-                    {ordering ? (
-                      <ChildOrder
-                        parent={c.id}
-                        items={cats.filter((s) => s.parent_id === c.id)}
-                        busy={busy}
-                        save={reorder}
-                      />
-                    ) : (
-                      <div className="category-children">
-                        {cats
-                          .filter(
-                            (s) =>
-                              s.parent_id === c.id &&
-                              (matches(c) || matches(s)),
-                          )
-                          .map((s) => (
-                            <CategoryRow
-                              key={s.id}
-                              category={s}
-                              edit={(value) =>
-                                edit({ type: "category", value })
-                              }
-                              remove={remove}
-                            />
-                          ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {!visible.length && (
-                  <Empty
-                    title={query ? "Nessun risultato" : "Nessuna categoria"}
-                    text={
-                      query
-                        ? "Prova con un altro nome."
-                        : "Usa + per creare una categoria."
-                    }
+                  <button
+                    className="icon-button"
+                    aria-label={"Modifica gruppo " + group.name}
+                    title="Modifica gruppo"
+                    onClick={() => edit({ type: "group", value: group })}
+                  >
+                    <Pencil size={16} />
+                  </button>
+                  <button
+                    className="icon-button danger-action"
+                    aria-label={"Elimina gruppo " + group.name}
+                    title="Elimina gruppo"
+                    onClick={() => remove(group)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              }
+            />
+            <div className="category-list">
+              {!items.length ? (
+                <button
+                  className="text-button"
+                  onClick={() => edit({ type: "category", group })}
+                >
+                  Aggiungi la prima categoria
+                </button>
+              ) : ordering ? (
+                <CategoryOrder
+                  groupId={group.id}
+                  items={items}
+                  busy={busy}
+                  save={reorder}
+                />
+              ) : (
+                items.map((c) => (
+                  <CategoryRow
+                    key={c.id}
+                    category={c}
+                    edit={(value) => edit({ type: "category", value })}
+                    remove={remove}
                   />
-                )}
-              </div>
-            </section>
-          );
-        })}
+                ))
+              )}
+            </div>
+          </section>
+        ))}
       </div>
+      {!panels.length && (
+        <Empty
+          title={query ? "Nessun risultato" : "Nessun gruppo"}
+          text={
+            query
+              ? "Prova con un altro nome."
+              : "Crea un gruppo, scegli il tipo e aggiungi le categorie."
+          }
+        />
+      )}
     </>
   );
 }
 
-function ChildOrder({
-  parent,
+function CategoryOrder({
+  groupId,
   items,
   busy,
   save,
 }: {
-  parent: number;
+  groupId: number;
   items: Category[];
   busy: boolean;
-  save: (parent: number, ids: number[]) => Promise<void>;
+  save: (groupId: number, ids: number[]) => Promise<void>;
 }) {
   const [dragging, setDragging] = useState<number | null>(null);
   const [target, setTarget] = useState<number | null>(null);
@@ -166,10 +189,10 @@ function ChildOrder({
     if (busy || from === to) return;
     const ids = items.map((c) => c.id);
     ids.splice(to, 0, ...ids.splice(from, 1));
-    void save(parent, ids);
+    void save(groupId, ids);
   }
   return (
-    <div className="category-children">
+    <div>
       {items.map((item, index) => (
         <div
           key={item.id}
@@ -198,11 +221,11 @@ function ChildOrder({
           }}
         >
           <GripVertical size={17} />
-          <strong>{item.name}</strong>
+          <CategoryLabel category={item} />
           <button
             className="icon-button"
             disabled={busy || index === 0}
-            aria-label={"Sposta su " + item.name}
+            aria-label={"Sposta su " + categoryPath(item)}
             onClick={() => move(index, index - 1)}
           >
             <ArrowUp size={17} />
@@ -210,7 +233,7 @@ function ChildOrder({
           <button
             className="icon-button"
             disabled={busy || index === items.length - 1}
-            aria-label={"Sposta giù " + item.name}
+            aria-label={"Sposta giù " + categoryPath(item)}
             onClick={() => move(index, index + 1)}
           >
             <ArrowDown size={17} />
