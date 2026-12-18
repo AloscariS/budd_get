@@ -654,10 +654,10 @@ export default function BudgetApp() {
               filters={overviewFilters}
               viewAll={() => {
                 linkedFilters.setSelection(overviewFilters.selection);
-                linkedFilters.setCategoryIds([]);
-                linkedFilters.setGroupIds([]);
-                linkedFilters.setKind("");
-                linkedFilters.setRecurring("");
+                linkedFilters.setCategoryIds(overviewFilters.validIds);
+                linkedFilters.setGroupIds(overviewFilters.validGroups);
+                linkedFilters.setKind(overviewFilters.kind);
+                linkedFilters.setRecurring(overviewFilters.recurring);
                 setFromOverview(true);
                 setError("");
                 setSection("Movimenti");

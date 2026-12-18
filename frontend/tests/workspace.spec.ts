@@ -186,9 +186,7 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page
     .getByRole("combobox", { name: "Ricorrenza" })
     .selectOption("false");
-  await expect(
-    page.getByRole("heading", { name: "Andamento per giorno" }),
-  ).toBeVisible();
+  await expect(page.getByText("Nessun movimento nel periodo")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Affitto del mese", exact: true }),
   ).toHaveCount(0);
@@ -198,9 +196,7 @@ test("account, categories, movements, optional budgets and persistent theme", as
     page.getByRole("heading", { name: "Andamento per mese" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Periodo precedente" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Andamento per mese" }),
-  ).toBeVisible();
+  await expect(page.getByText("Nessun movimento nel periodo")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Affitto del mese", exact: true }),
   ).toHaveCount(0);

@@ -28,6 +28,10 @@ function shiftMonths(date: string, months: number) {
   return isoDate(value);
 }
 
+export function periodDays({ start, end }: Period) {
+  return (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1;
+}
+
 export function validPeriod(period: Period) {
   return (
     [period.start, period.end].every(
@@ -68,8 +72,7 @@ export function adjacentPeriod(
       shiftMonths(period.start, direction * months),
     );
   }
-  const days =
-    (Date.parse(period.end) - Date.parse(period.start)) / 86_400_000 + 1;
+  const days = periodDays(period);
   return {
     start: shiftDays(period.start, direction * days),
     end: shiftDays(period.end, direction * days),

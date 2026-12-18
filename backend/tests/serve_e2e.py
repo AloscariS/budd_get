@@ -29,7 +29,9 @@ def main():
                     password_hash=passwords.hash("synthetic-test-password"),
                     initialized=True,
                 )
-                for username in ("browser-test", "period-test", "export-test", "pagination-test")
+                for username in (
+                    "browser-test", "period-test", "export-test", "pagination-test", "overview-test"
+                )
             )
         try:
             uvicorn.run(app, host="127.0.0.1", port=8001)

@@ -42,6 +42,7 @@ export default function CategoryPie(props: Props) {
   const [expanded, setExpanded] = useState<number[]>([]);
   const groups = groupAmounts(props);
   const total = groups.reduce((sum, group) => sum + group.amount, 0);
+  const totalLabel = money(total);
   const income = props.kind === "income";
   const slices = groups.flatMap(({ group, parts, amount }, index) => {
     const open = !!group && expanded.includes(group.id);
@@ -84,7 +85,11 @@ export default function CategoryPie(props: Props) {
           <div className="pie-visual">
             <div className="pie-total">
               <span>Totale</span>
-              <strong>{money(total)}</strong>
+              <strong
+                className={totalLabel.length > 14 ? "long-amount" : undefined}
+              >
+                {totalLabel}
+              </strong>
             </div>
             <ResponsiveContainer width="100%" height={180}>
               <PieChart>

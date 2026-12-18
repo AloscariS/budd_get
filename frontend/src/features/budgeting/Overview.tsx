@@ -4,7 +4,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Wallet,
-  Percent,
   CalendarDays,
   CalendarClock,
   type LucideIcon,
@@ -30,6 +29,7 @@ import { Empty, SectionTitle } from "./components";
 import MovementFilters, { useMovementFilters } from "./MovementFilters";
 import {
   adjacentPeriod,
+  periodDays,
   periodLabel,
   validPeriod,
   type Period,
@@ -54,11 +54,18 @@ type OverviewData = {
   movements: Movement[];
 };
 
-const metrics: { key: keyof Summary; title: string; icon: LucideIcon }[] = [
+type Metric = {
+  key: Exclude<keyof Summary, "savings_rate">;
+  title: string;
+  icon: LucideIcon;
+};
+
+const totals: Metric[] = [
   { key: "balance", title: "Risparmio netto", icon: Wallet },
   { key: "income", title: "Entrate", icon: ArrowDownLeft },
   { key: "expense", title: "Uscite", icon: ArrowUpRight },
-  { key: "savings_rate", title: "Tasso di risparmio", icon: Percent },
+];
+const averages: Metric[] = [
   {
     key: "daily_expense",
     title: "Spesa media giornaliera",
@@ -67,14 +74,14 @@ const metrics: { key: keyof Summary; title: string; icon: LucideIcon }[] = [
   { key: "monthly_expense", title: "Spesa media mensile", icon: CalendarDays },
 ];
 const percent = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
-const zero: Summary = {
-  income: 0,
-  expense: 0,
-  balance: 0,
-  savings_rate: null,
-  daily_expense: 0,
-  monthly_expense: 0,
-};
+const compactMoney = new Intl.NumberFormat("it-IT", {
+  style: "currency",
+  currency: "EUR",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+const movementKinds = ["expense", "income"] as const;
+type MovementKind = (typeof movementKinds)[number];
 const tooltip = {
   background: "var(--surface)",
   border: "1px solid var(--border)",
@@ -82,33 +89,49 @@ const tooltip = {
   color: "var(--text)",
 };
 
-function delta(
-  key: keyof Summary,
-  current: number | null,
-  previous: number | null,
-) {
-  if (current === null || previous === null)
-    return "Variazione non disponibile";
+function delta(current: number, previous: number) {
   const difference = current - previous;
   const sign = difference > 0 ? "+" : "";
-  const absolute =
-    key === "savings_rate"
-      ? `${percent.format(difference)} punti %`
-      : money(difference);
-  if (previous === 0 || key === "savings_rate") return sign + absolute;
+  const absolute = money(difference);
+  if (previous === 0) return sign + absolute;
   const relative = percent.format((difference / Math.abs(previous)) * 100);
   return sign + absolute + " · " + sign + relative + "%";
+}
+
+function overviewKinds(
+  categories: Category[],
+  {
+    validIds,
+    validGroups,
+    groups,
+    kind,
+  }: ReturnType<typeof useMovementFilters>,
+) {
+  const hasCategoryFilter = validIds.length > 0 || validGroups.length > 0;
+  const selectedKinds = new Set([
+    ...categories.filter((c) => validIds.includes(c.id)).map((c) => c.kind),
+    ...groups.filter((g) => validGroups.includes(g.id)).map((g) => g.kind),
+  ]);
+  return movementKinds.filter(
+    (type) =>
+      (!kind || kind === type) &&
+      (!hasCategoryFilter || selectedKinds.has(type)),
+  );
 }
 
 function OverviewCharts({
   data,
   categories,
+  kinds,
 }: {
   data: OverviewData;
   categories: Category[];
+  kinds: MovementKind[];
 }) {
   const [bars, setBars] = useState(true);
   const [line, setLine] = useState(true);
+  const mixed = kinds.length === 2;
+  const showBars = !mixed || bars;
   const granularity = data.granularity;
   const unit = {
     day: "giorno",
@@ -134,122 +157,121 @@ function OverviewCharts({
             granularity ? `Andamento per ${unit[granularity]}` : "Andamento"
           }
           action={
-            <div
-              className="chart-controls"
-              role="group"
-              aria-label="Tipo di grafico"
-            >
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Barre di entrate e uscite"
-                title="Barre di entrate e uscite"
-                aria-pressed={bars}
-                disabled={bars && !line}
-                onClick={() => setBars(!bars)}
+            mixed && (
+              <div
+                className="chart-controls"
+                role="group"
+                aria-label="Tipo di grafico"
               >
-                <ChartColumn size={18} />
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Linea del risparmio netto"
-                title="Linea del risparmio netto"
-                aria-pressed={line}
-                disabled={line && !bars}
-                onClick={() => setLine(!line)}
-              >
-                <ChartLine size={18} />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Barre di entrate e uscite"
+                  title="Barre di entrate e uscite"
+                  aria-pressed={bars}
+                  disabled={bars && !line}
+                  onClick={() => setBars(!bars)}
+                >
+                  <ChartColumn size={18} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Linea del risparmio netto"
+                  title="Linea del risparmio netto"
+                  aria-pressed={line}
+                  disabled={line && !bars}
+                  onClick={() => setLine(!line)}
+                >
+                  <ChartLine size={18} />
+                </button>
+              </div>
+            )
           }
         />
-        {data.movements.length ? (
-          <div className="trend">
-            <ResponsiveContainer width="100%" height={256}>
-              <ComposedChart data={data.series}>
-                <CartesianGrid
-                  vertical={false}
-                  strokeDasharray="4 5"
-                  stroke="var(--border)"
+        <div className="trend">
+          <ResponsiveContainer width="100%" height={256}>
+            <ComposedChart data={data.series}>
+              <CartesianGrid
+                vertical={false}
+                strokeDasharray="4 5"
+                stroke="var(--border)"
+              />
+              <XAxis
+                dataKey="date"
+                tickLine={false}
+                axisLine={false}
+                tickMargin={8}
+                tickFormatter={label}
+                tick={{ fill: "var(--muted)", fontSize: 11 }}
+                minTickGap={20}
+              />
+              <YAxis
+                width={72}
+                tickLine={false}
+                axisLine={false}
+                tickMargin={8}
+                tickFormatter={(value) =>
+                  compactMoney.format(Number(value) / 100)
+                }
+                tick={{ fill: "var(--muted)", fontSize: 11 }}
+              />
+              <Tooltip
+                cursor={{ fill: "var(--accent-soft)" }}
+                labelFormatter={(value) => label(String(value))}
+                formatter={(v) => money(Number(v))}
+                contentStyle={tooltip}
+              />
+              <Legend
+                iconType="circle"
+                iconSize={8}
+                wrapperStyle={{ fontSize: 12, paddingTop: 12 }}
+              />
+              {showBars && kinds.includes("income") && (
+                <Bar
+                  dataKey="income"
+                  name="Entrate"
+                  fill="var(--accent)"
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={24}
+                  isAnimationActive={false}
                 />
-                <XAxis
-                  dataKey="date"
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={8}
-                  tickFormatter={label}
-                  tick={{ fill: "var(--muted)", fontSize: 11 }}
-                  minTickGap={20}
+              )}
+              {showBars && kinds.includes("expense") && (
+                <Bar
+                  dataKey="expense"
+                  name="Uscite"
+                  fill="var(--expense-amount)"
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={24}
+                  isAnimationActive={false}
                 />
-                <YAxis
-                  width={72}
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={8}
-                  tickFormatter={(value) => money(Number(value))}
-                  tick={{ fill: "var(--muted)", fontSize: 11 }}
+              )}
+              {mixed && line && (
+                <Line
+                  type="linear"
+                  dataKey="balance"
+                  name="Risparmio netto"
+                  stroke="var(--text)"
+                  strokeWidth={2}
+                  dot={data.series.length < 45 ? { r: 2 } : false}
+                  isAnimationActive={false}
                 />
-                <Tooltip
-                  cursor={{ fill: "var(--accent-soft)" }}
-                  labelFormatter={(value) => label(String(value))}
-                  formatter={(v) => money(Number(v))}
-                  contentStyle={tooltip}
-                />
-                <Legend
-                  iconType="circle"
-                  iconSize={8}
-                  wrapperStyle={{ fontSize: 12, paddingTop: 12 }}
-                />
-                {bars && (
-                  <Bar
-                    dataKey="income"
-                    name="Entrate"
-                    fill="var(--accent)"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={24}
-                    isAnimationActive={false}
-                  />
-                )}
-                {bars && (
-                  <Bar
-                    dataKey="expense"
-                    name="Uscite"
-                    fill="var(--expense-amount)"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={24}
-                    isAnimationActive={false}
-                  />
-                )}
-                {line && (
-                  <Line
-                    type="linear"
-                    dataKey="balance"
-                    name="Risparmio netto"
-                    stroke="var(--text)"
-                    strokeWidth={2}
-                    dot={data.series.length < 45 ? { r: 2 } : false}
-                    isAnimationActive={false}
-                  />
-                )}
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        ) : (
-          <Empty
-            title="Nessun movimento"
-            text="Modifica il periodo o i filtri per visualizzare l’andamento."
-          />
-        )}
+              )}
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
       </section>
-      {(["expense", "income"] as const).map((kind) => (
-        <CategoryPie
-          key={kind}
-          kind={kind}
-          categories={categories}
-          breakdown={data.breakdown}
-        />
-      ))}
+      {kinds
+        .filter((kind) => data.current?.[kind])
+        .map((kind) => (
+          <CategoryPie
+            key={kind}
+            kind={kind}
+            categories={categories}
+            breakdown={data.breakdown}
+          />
+        ))}
     </div>
   );
 }
@@ -267,7 +289,8 @@ export default function Overview({
   viewAll: () => void;
   renderMovements: (items: Movement[]) => ReactNode;
 }) {
-  const { selection, params } = filters;
+  const { selection } = filters;
+  const params = new URLSearchParams(filters.params);
   const [compare, setCompare] = useState(true);
   params.set("compare", String(compare));
   const previous = adjacentPeriod(selection, -1);
@@ -279,6 +302,54 @@ export default function Overview({
     queryFn: () => api<OverviewData>(`/overview?${params}`),
   });
   const data = query.data;
+  const current = data?.current;
+  const kinds = overviewKinds(categories, filters);
+  const mixed = kinds.length === 2;
+  const includesExpenses = kinds.includes("expense");
+  const showMonthlyExpense = data?.period && periodDays(data.period) > 60;
+  const partialSavings =
+    filters.validIds.length > 0 ||
+    filters.validGroups.length > 0 ||
+    !!filters.recurring;
+  function renderMetric({ key, title, icon: Icon }: Metric, current: Summary) {
+    const balance = key === "balance";
+    const amount = money(current[key]);
+    const rate = current.savings_rate;
+    const previousRate = data?.previous?.savings_rate;
+    const rateChange =
+      rate != null && previousRate != null ? rate - previousRate : null;
+    return (
+      <article
+        key={key}
+        data-metric={key}
+        className={`card stat ${balance ? "featured" : ""}`}
+      >
+        <div>
+          <Icon size={16} aria-hidden="true" />
+          {title}
+        </div>
+        <strong className={amount.length > 14 ? "long-amount" : undefined}>
+          {amount}
+        </strong>
+        {balance && (
+          <p className="savings-rate">
+            {partialSavings
+              ? "Tasso di risparmio della selezione"
+              : "Tasso di risparmio"}
+            : {rate === null ? "Non disponibile" : `${percent.format(rate)}%`}
+          </p>
+        )}
+        {data?.previous && (
+          <small>
+            {delta(current[key], data.previous[key])}
+            {balance &&
+              rateChange !== null &&
+              ` · ${rateChange > 0 ? "+" : ""}${percent.format(rateChange)} punti %`}
+          </small>
+        )}
+      </article>
+    );
+  }
   return (
     <>
       <MovementFilters
@@ -315,36 +386,41 @@ export default function Overview({
           {query.error.message}
         </p>
       )}
-      {data && (
+      {data && (!data.movements.length || !current) && (
+        <section className="card">
+          <Empty
+            title="Nessun movimento nel periodo"
+            text="Modifica il periodo o i filtri per visualizzare i movimenti e le statistiche."
+          />
+        </section>
+      )}
+      {data && current && data.movements.length > 0 && (
         <>
           <div className="overview-stats">
-            {metrics.map(({ key, title, icon: Icon }) => {
-              const value = (data.current || zero)[key];
-              return (
-                <article
-                  key={key}
-                  data-metric={key}
-                  className={`card stat ${key === "balance" ? "featured" : ""}`}
-                >
-                  <div>
-                    <Icon size={16} aria-hidden="true" />
-                    {title}
-                  </div>
-                  <strong>
-                    {value === null
-                      ? "—"
-                      : key === "savings_rate"
-                        ? `${percent.format(value)}%`
-                        : money(value)}
-                  </strong>
-                  {data.previous && (
-                    <small>{delta(key, value, data.previous[key])}</small>
-                  )}
-                </article>
-              );
-            })}
+            <div className="overview-stat-row">
+              {totals
+                .filter(({ key }) =>
+                  key === "balance"
+                    ? mixed
+                    : kinds.some((kind) => kind === key),
+                )
+                .map((metric) => renderMetric(metric, current))}
+            </div>
+            {includesExpenses && (
+              <div className="overview-stat-row overview-averages">
+                {averages
+                  .filter(
+                    ({ key }) => key === "daily_expense" || showMonthlyExpense,
+                  )
+                  .map((metric) => renderMetric(metric, current))}
+              </div>
+            )}
           </div>
-          <OverviewCharts data={data} categories={chartCategories} />
+          <OverviewCharts
+            data={data}
+            categories={chartCategories}
+            kinds={kinds}
+          />
           <section className="card movements">
             <SectionTitle title="Ultimi movimenti" />
             {renderMovements(data.movements)}
