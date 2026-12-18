@@ -1,6 +1,7 @@
 import { today } from "../../lib/api";
 
 export type Period = { start: string; end: string };
+export type Granularity = "day" | "week" | "month" | "year";
 export type Preset = "month" | "year" | "all" | "custom";
 export type Selection = {
   preset: Preset;
@@ -58,6 +59,69 @@ export function calendarPeriod(month: string): Period {
       shiftDays(shiftMonths(start, 1), -1) ||
       (month === "9999-12" ? "9999-12-31" : ""),
   };
+}
+
+const shortDay = new Intl.DateTimeFormat("it-IT", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const shortMonth = new Intl.DateTimeFormat("it-IT", {
+  month: "short",
+  timeZone: "UTC",
+});
+
+function dayRange(start: string, end: string, withYear: boolean) {
+  const first = shortDay.format(new Date(start));
+  const last = shortDay.format(new Date(end));
+  const year = withYear ? " " + end.slice(0, 4) : "";
+  if (start === end) return first + year;
+  if (start.slice(0, 7) === end.slice(0, 7))
+    return `${Number(start.slice(-2))}–${last}${year}`;
+  if (withYear && start.slice(0, 4) !== end.slice(0, 4))
+    return `${first} ${start.slice(0, 4)} – ${last}${year}`;
+  return `${first} – ${last}${year}`;
+}
+
+export function trendLabels(date: string, unit: Granularity, period: Period) {
+  const year = date.slice(0, 4);
+  if (unit === "day") {
+    return {
+      tick: shortDay.format(new Date(date)),
+      title: dayRange(date, date, true),
+    };
+  }
+  const end =
+    unit === "week"
+      ? shiftDays(date, 6) || "9999-12-31"
+      : unit === "month"
+        ? calendarPeriod(date.slice(0, 7)).end
+        : year + "-12-31";
+  // The API keys each bucket by its calendar start, even at a filter boundary.
+  const from = date < period.start ? period.start : date;
+  const to = end > period.end ? period.end : end;
+  const partial = from !== date || to !== end;
+  const included = partial ? dayRange(from, to, true) : undefined;
+  if (unit === "week") {
+    return {
+      tick: dayRange(from, to, false),
+      title: dayRange(date, end, true),
+      included,
+    };
+  }
+  if (unit === "month") {
+    const month = shortMonth.format(new Date(date));
+    const tick = partial ? dayRange(from, to, false) : month;
+    return {
+      tick: `${tick} ’${year.slice(-2)}`,
+      title: `${month} ${year}`,
+      included,
+    };
+  }
+  const first = shortMonth.format(new Date(from));
+  const last = shortMonth.format(new Date(to));
+  const months = first === last ? first : `${first}–${last}`;
+  return { tick: partial ? `${months} ${year}` : year, title: year, included };
 }
 
 export function adjacentPeriod(

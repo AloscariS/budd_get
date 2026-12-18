@@ -25,6 +25,12 @@ test("overview adapts its metrics, charts and layout to the selection", async ({
   });
   const expense = await create("categories", { group_id, name: "Casa" });
   const income = await create("categories", { kind: "income", name: "Lavoro" });
+  await create("transactions", {
+    date: "2025-11-02",
+    category_id: expense,
+    amount_cents: 500,
+    description: "Prima domenica",
+  });
   await create("categories", { kind: "income", name: "Bonus" });
   for (const [category_id, amount_cents, description] of [
     [expense, 999999999999, "Spesa di dicembre"],
@@ -113,6 +119,19 @@ test("overview adapts its metrics, charts and layout to the selection", async ({
   await expect(charts).toHaveCount(0);
   await expect(page.locator(".overview-stats")).toHaveCount(0);
   await button("Ripristina filtri").click();
+
+  await button("Tutto").click();
+  const plot = trend.getByRole("application");
+  const dots = trend.locator(".recharts-line-dot");
+  const tooltip = trend.locator(".recharts-tooltip-label");
+  await expect(plot).toContainText("2 nov");
+  await expect(plot).toContainText("15–18 dic");
+  await dots.first().hover({ force: true });
+  await expect(tooltip).toContainText("27 ott – 2 nov 2025");
+  await expect(tooltip).toContainText("Nel periodo: 2 nov 2025");
+  await dots.last().hover({ force: true });
+  await expect(tooltip).toContainText("15–21 dic 2025");
+  await expect(tooltip).toContainText("Nel periodo: 15–18 dic 2025");
 
   async function selectRange(end: string) {
     await button("Personalizzato").click();

@@ -31,7 +31,9 @@ import {
   adjacentPeriod,
   periodDays,
   periodLabel,
+  trendLabels,
   validPeriod,
+  type Granularity,
   type Period,
 } from "./overviewPeriods";
 
@@ -48,7 +50,7 @@ type OverviewData = {
   previous_period: Period | null;
   current: Summary | null;
   previous: Summary | null;
-  granularity: "day" | "week" | "month" | "year" | null;
+  granularity: Granularity | null;
   series: { date: string; income: number; expense: number; balance: number }[];
   breakdown: { id: number; amount: number }[];
   movements: Movement[];
@@ -78,7 +80,7 @@ const compactMoney = new Intl.NumberFormat("it-IT", {
   style: "currency",
   currency: "EUR",
   notation: "compact",
-  maximumFractionDigits: 1,
+  maximumFractionDigits: 2,
 });
 const movementKinds = ["expense", "income"] as const;
 type MovementKind = (typeof movementKinds)[number];
@@ -139,23 +141,19 @@ function OverviewCharts({
     month: "mese",
     year: "anno",
   };
-  const label = (date: string) => {
-    if (granularity === "year") return date.slice(0, 4);
-    const format = new Intl.DateTimeFormat("it-IT", {
-      timeZone: "UTC",
-      month: "short",
-      day: granularity === "month" ? undefined : "numeric",
-      year: granularity === "month" ? "2-digit" : undefined,
-    });
-    return format.format(new Date(date));
-  };
+  const period = data.period;
+  if (!period || !granularity) return null;
+  const labels = new Map(
+    data.series.map(({ date }) => [
+      date,
+      trendLabels(date, granularity, period),
+    ]),
+  );
   return (
     <div className="overview-charts">
       <section className="card trend-card">
         <SectionTitle
-          title={
-            granularity ? `Andamento per ${unit[granularity]}` : "Andamento"
-          }
+          title={`Andamento per ${unit[granularity]}`}
           action={
             mixed && (
               <div
@@ -202,9 +200,10 @@ function OverviewCharts({
                 tickLine={false}
                 axisLine={false}
                 tickMargin={8}
-                tickFormatter={label}
+                tickFormatter={(date) => labels.get(date)?.tick ?? ""}
+                interval="preserveStartEnd"
                 tick={{ fill: "var(--muted)", fontSize: 11 }}
-                minTickGap={20}
+                minTickGap={12}
               />
               <YAxis
                 width={72}
@@ -218,7 +217,20 @@ function OverviewCharts({
               />
               <Tooltip
                 cursor={{ fill: "var(--accent-soft)" }}
-                labelFormatter={(value) => label(String(value))}
+                labelFormatter={(value) => {
+                  const label = labels.get(String(value));
+                  if (!label) return null;
+                  return (
+                    <>
+                      <strong>{label.title}</strong>
+                      {label.included && (
+                        <span className="trend-included">
+                          Nel periodo: {label.included}
+                        </span>
+                      )}
+                    </>
+                  );
+                }}
                 formatter={(v) => money(Number(v))}
                 contentStyle={tooltip}
               />

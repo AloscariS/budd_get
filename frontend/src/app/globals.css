@@ -796,6 +796,17 @@ nav button.active {
 .trend {
   padding: 16px 22px 18px;
 }
+.trend-included {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.trend .recharts-default-tooltip {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow);
+}
 .trend-card .section-title {
   border-bottom: 1px solid var(--border);
   padding-bottom: 16px;
