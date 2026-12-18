@@ -152,12 +152,10 @@ export default function MovementFilters({
   categories,
   filters,
   bounds,
-  resetExtra,
 }: {
   categories: Category[];
   filters: ReturnType<typeof useMovementFilters>;
   bounds?: Period | null;
-  resetExtra?: () => void;
 }) {
   const {
     selection,
@@ -214,7 +212,6 @@ export default function MovementFilters({
     setGroupIds([]);
     setKind("");
     setRecurring("");
-    resetExtra?.();
     selectPreset("month");
   }
   return (

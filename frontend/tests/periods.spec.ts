@@ -57,15 +57,32 @@ test("calendar periods, charts, category order and budget alerts", async ({
     page.getByRole("button", { name, exact: true });
   const filters = page.getByRole("region", { name: "Periodo e filtri" });
   await expect(filters).toContainText("01/12/2025 – 31/12/2025");
-  for (const [index, child] of ["Affitto", "Stipendio"].entries()) {
-    const chart = page.locator(".overview-distribution").nth(index);
+  for (const { title, group, child } of [
+    { title: "Uscite per categoria", group: "Casa", child: "Affitto" },
+    { title: "Entrate per categoria", group: "Lavoro", child: "Stipendio" },
+  ]) {
+    const chart = page.getByRole("region", { name: title });
+    const all = chart.getByRole("heading", { name: "Tutte le categorie" });
+    const detail = chart.getByRole("heading", {
+      name: `Categorie di ${group}`,
+    });
+    const open = chart.getByRole("button", { name: group });
     const wedge = chart.locator("path.recharts-sector").first();
     await expect(wedge).toHaveCSS("cursor", "pointer");
     await wedge.click({ position: { x: 82, y: 16 } });
+    await expect(detail).toBeFocused();
     await expect(chart.locator("ol > li")).toHaveCount(2);
     await expect(chart).toContainText(child);
-    await wedge.click({ position: { x: 82, y: 16 } });
+    await expect(wedge).toHaveCSS("cursor", "default");
+    await expect(chart.getByRole("button", { name: child })).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await expect(
+      chart.getByRole("button", { name: "Tutte le categorie" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(all).toBeFocused();
     await expect(chart.locator("ol > li")).toHaveCount(1);
+    await expect(open).toBeVisible();
   }
   await button("Anno").click();
   await expect(filters).toContainText("01/01/2025 – 31/12/2025");
@@ -147,11 +164,16 @@ test("calendar periods, charts, category order and budget alerts", async ({
   });
   await button("Panoramica").click();
   await expect(page.locator(".pie-total")).toHaveCount(2);
+  await button("Casa").click();
+  await expect(
+    page.getByRole("heading", { name: "Categorie di Casa" }),
+  ).toBeVisible();
   await page.screenshot({
     path: "test-results/mobile-charts.png",
     fullPage: true,
     animations: "disabled",
   });
+  await button("Tutte le categorie").click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await button("Mese").click();
   await expect(

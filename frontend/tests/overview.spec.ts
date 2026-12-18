@@ -58,6 +58,13 @@ test("overview adapts its metrics, charts and layout to the selection", async ({
   await expect(rate).toHaveText("Tasso di risparmio: -100%");
   await expect(expenses).toBeVisible();
   await expect(incomes).toBeVisible();
+  const expensePie = page.getByRole("region", { name: "Uscite per categoria" });
+  await expect(
+    expensePie.getByText("Necessità/Casa", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    expensePie.getByRole("button", { name: "Necessità" }),
+  ).toHaveCount(0);
   await expect(metric("monthly_expense")).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath("overview-desktop.png"),

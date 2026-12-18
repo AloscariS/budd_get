@@ -54,6 +54,7 @@ const sections = [
   { name: "Categorie", icon: Shapes },
   { name: "Impostazioni", icon: Settings },
 ];
+const overviewComparisonKey = "budd_get.overviewComparison";
 
 export default function BudgetApp() {
   const cache = useQueryClient();
@@ -63,6 +64,16 @@ export default function BudgetApp() {
   });
   const [collapsed, setCollapsed] = useState(false);
   const [section, setSection] = useState("Panoramica");
+  const [compareOverview, setCompareOverview] = useState(false);
+  useEffect(() => {
+    try {
+      setCompareOverview(
+        sessionStorage.getItem(overviewComparisonKey) === "true",
+      );
+    } catch {
+      // The preference still works in memory when storage is unavailable.
+    }
+  }, []);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [loadingSelection, setLoadingSelection] = useState(false);
@@ -198,6 +209,15 @@ export default function BudgetApp() {
   }
   const write = <T,>(path: string, method: string, data?: unknown) =>
     api<T>(path, method, data, user?.csrf);
+  function changeOverviewComparison(enabled: boolean) {
+    setCompareOverview(enabled);
+    try {
+      if (enabled) sessionStorage.setItem(overviewComparisonKey, "true");
+      else sessionStorage.removeItem(overviewComparisonKey);
+    } catch {
+      // The in-memory choice is already updated.
+    }
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -322,6 +342,7 @@ export default function BudgetApp() {
                   "POST",
                   Object.fromEntries(data),
                 );
+                changeOverviewComparison(false);
                 cache.setQueryData(["account"], result);
                 if (result.example_year) {
                   setMonth(`${result.example_year}-01`);
@@ -540,6 +561,7 @@ export default function BudgetApp() {
             onClick={() =>
               void run(async () => {
                 await write("/auth/logout", "POST");
+                changeOverviewComparison(false);
                 cache.clear();
               })
             }
@@ -652,6 +674,8 @@ export default function BudgetApp() {
               categories={visibleCategories}
               chartCategories={cats}
               filters={overviewFilters}
+              compare={compareOverview}
+              onCompareChange={changeOverviewComparison}
               viewAll={() => {
                 linkedFilters.setSelection(overviewFilters.selection);
                 linkedFilters.setCategoryIds(overviewFilters.validIds);
@@ -924,6 +948,7 @@ export default function BudgetApp() {
                 onClick={() =>
                   void run(async () => {
                     await write("/auth/logout", "POST");
+                    changeOverviewComparison(false);
                     cache.clear();
                   })
                 }

@@ -254,18 +254,55 @@ div.overview-fields > button:last-of-type {
   overflow-y: auto;
   padding-right: 6px;
 }
-.pie-toggle {
+.pie-level {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  gap: 4px;
+  gap: 4px 12px;
+  min-height: 36px;
+  margin: 0 22px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.pie-level h3 {
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.pie-group,
+.pie-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  color: var(--accent);
   text-align: left;
+  font-size: inherit;
+  font-weight: 650;
 }
-.pie-toggle svg {
+.pie-group {
+  justify-self: start;
+  max-width: 100%;
+  margin-inline-start: -6px;
+  background: var(--tint);
+}
+.pie-back {
+  font-size: 12px;
+}
+.pie-group svg,
+.pie-back svg {
   flex: none;
-  color: var(--accent);
 }
-.pie-toggle:hover {
-  color: var(--accent);
+.pie-group:is(:hover, :focus-visible),
+.pie-back:is(:hover, :focus-visible) {
+  background: var(--accent-soft);
+}
+.pie-group:active,
+.pie-back:active,
+.overview-distribution path[cursor="pointer"]:hover {
+  opacity: 0.8;
 }
 .overview-distribution {
   padding: 4px 22px 18px;
@@ -1205,7 +1242,6 @@ tbody tr:last-child td {
   padding: 4px;
   cursor: pointer;
 }
-.pie-toggle span[style],
 .movement-category-picker [role="option"] span[style] {
   display: inline-block;
   padding: 3px 6px;
@@ -1560,8 +1596,8 @@ select {
     gap: 5px;
     font-size: 12px;
   }
-  .pie-toggle span {
-    min-width: 0;
+  .pie-level {
+    margin-inline: 14px;
   }
   .budget-grid {
     padding: 12px;
@@ -2057,9 +2093,6 @@ tbody tr.is-selected:hover {
     transition:
       opacity 140ms,
       background-color 140ms;
-  }
-  .overview-distribution path[cursor="pointer"]:hover {
-    opacity: 0.8;
   }
   .primary:active,
   .secondary:active {

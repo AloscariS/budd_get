@@ -280,18 +280,21 @@ export default function Overview({
   categories,
   chartCategories,
   filters,
+  compare,
+  onCompareChange,
   viewAll,
   renderMovements,
 }: {
   categories: Category[];
   chartCategories: Category[];
   filters: ReturnType<typeof useMovementFilters>;
+  compare: boolean;
+  onCompareChange: (enabled: boolean) => void;
   viewAll: () => void;
   renderMovements: (items: Movement[]) => ReactNode;
 }) {
   const { selection } = filters;
   const params = new URLSearchParams(filters.params);
-  const [compare, setCompare] = useState(true);
   params.set("compare", String(compare));
   const previous = adjacentPeriod(selection, -1);
   if (compare && selection.preset !== "all" && validPeriod(previous)) {
@@ -356,7 +359,6 @@ export default function Overview({
         categories={categories}
         filters={filters}
         bounds={data?.period}
-        resetExtra={() => setCompare(true)}
       />
       <section
         className="card overview-compare"
@@ -367,7 +369,7 @@ export default function Overview({
           <input
             type="checkbox"
             checked={compare}
-            onChange={(e) => setCompare(e.target.checked)}
+            onChange={(e) => onCompareChange(e.target.checked)}
           />{" "}
           Confronta con il periodo precedente
         </label>
