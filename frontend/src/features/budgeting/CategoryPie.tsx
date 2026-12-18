@@ -81,40 +81,46 @@ export default function CategoryPie(props: Props) {
       />
       {total ? (
         <div className="overview-distribution">
-          <ResponsiveContainer width="100%" height={180}>
-            <PieChart>
-              <Pie
-                data={slices}
-                dataKey="amount"
-                nameKey="name"
-                innerRadius={51}
-                outerRadius={82}
-                stroke="var(--surface)"
-                isAnimationActive={false}
-                onClick={(_, index) => {
-                  const row = slices[index];
-                  if (row.expandable) toggle(row.groupId);
-                }}
-              >
-                {slices.map((row) => (
-                  <Cell
-                    key={row.id}
-                    cursor={row.expandable ? "pointer" : "default"}
-                    fill={row.color}
-                  />
-                ))}
-              </Pie>
-              <Tooltip
-                formatter={(v) => money(Number(v))}
-                contentStyle={{
-                  background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                }}
-                itemStyle={{ color: "var(--text)" }}
-              />
-            </PieChart>
-          </ResponsiveContainer>
+          <div className="pie-visual">
+            <div className="pie-total">
+              <span>Totale</span>
+              <strong>{money(total)}</strong>
+            </div>
+            <ResponsiveContainer width="100%" height={180}>
+              <PieChart>
+                <Pie
+                  data={slices}
+                  dataKey="amount"
+                  nameKey="name"
+                  innerRadius={57}
+                  outerRadius={82}
+                  stroke="var(--surface)"
+                  isAnimationActive={false}
+                  onClick={(_, index) => {
+                    const row = slices[index];
+                    if (row.expandable) toggle(row.groupId);
+                  }}
+                >
+                  {slices.map((row) => (
+                    <Cell
+                      key={row.id}
+                      cursor={row.expandable ? "pointer" : "default"}
+                      fill={row.color}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(v) => money(Number(v))}
+                  contentStyle={{
+                    background: "var(--surface)",
+                    border: "1px solid var(--border)",
+                    borderRadius: 8,
+                  }}
+                  itemStyle={{ color: "var(--text)" }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
           <ol>
             {slices.map((row) => (
               <li key={row.id}>

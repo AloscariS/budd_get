@@ -10,6 +10,7 @@ import { Brand, Empty, SectionTitle } from "./components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
+  Trash2,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -301,7 +302,7 @@ export default function BudgetApp() {
                 className={selected.includes(t.id) ? "is-selected" : ""}
               >
                 {section === "Movimenti" && selecting && (
-                  <td>
+                  <td className="movement-select">
                     <input
                       style={{ width: "auto" }}
                       type="checkbox"
@@ -312,15 +313,15 @@ export default function BudgetApp() {
                     />
                   </td>
                 )}
-                <td>
+                <td className="movement-description">
                   <button className="text-button movement-name">
                     {t.description}
                   </button>
                 </td>
-                <td>
+                <td className="movement-category">
                   <span className="tag">{label(t.category_id)}</span>
                 </td>
-                <td>
+                <td className="movement-date">
                   {new Date(t.date + "T12:00:00").toLocaleDateString("it-IT")}
                 </td>
                 <td
@@ -331,7 +332,8 @@ export default function BudgetApp() {
                 </td>
                 <td>
                   <button
-                    className="text-button muted"
+                    className="icon-button delete-movement"
+                    title="Elimina movimento"
                     aria-label={`Elimina ${t.description}`}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -341,7 +343,7 @@ export default function BudgetApp() {
                         );
                     }}
                   >
-                    Elimina
+                    <Trash2 size={16} />
                   </button>
                 </td>
               </tr>
@@ -362,6 +364,20 @@ export default function BudgetApp() {
       <aside className="sidebar">
         <div className="sidebar-header">
           <Brand />
+          {section !== "Impostazioni" && (
+            <button
+              type="button"
+              className="movement-fab"
+              aria-label="Nuovo movimento"
+              title="Nuovo movimento"
+              onClick={() => {
+                setError("");
+                setEditor({ type: "movement" });
+              }}
+            >
+              <Plus aria-hidden="true" size={30} strokeWidth={2.5} />
+            </button>
+          )}
           <button
             className="icon-button nav-toggle"
             aria-label={
@@ -421,7 +437,7 @@ export default function BudgetApp() {
         <div
           className={`content${section === "Impostazioni" ? "" : " has-movement-fab"}`}
         >
-          <div className="page-heading">
+          <div className="page-heading" key={section}>
             <h1>{section}</h1>
             {(section === "Categorie" || section === "Budget") && (
               <button
@@ -616,7 +632,11 @@ export default function BudgetApp() {
               {data?.budgets.length ? (
                 <div className="budget-grid">
                   {data.budgets.map((b) => (
-                    <article className="budget-item" key={b.id}>
+                    <article
+                      className="budget-item"
+                      key={b.id}
+                      data-over={b.difference_cents < 0}
+                    >
                       <div>
                         <strong>{b.name || label(b.category_id)}</strong>
                         {b.name && <span>{label(b.category_id)}</span>}
@@ -627,6 +647,7 @@ export default function BudgetApp() {
                         <span> / {money(b.budget_cents)}</span>
                       </p>
                       <progress
+                        aria-label={b.name || label(b.category_id)}
                         max={Math.max(b.budget_cents, 1)}
                         value={Math.min(
                           b.actual_cents,
@@ -722,20 +743,7 @@ export default function BudgetApp() {
           )}
         </div>
       </main>
-      {section !== "Impostazioni" && (
-        <button
-          type="button"
-          className="movement-fab"
-          aria-label="Nuovo movimento"
-          title="Nuovo movimento"
-          onClick={() => {
-            setError("");
-            setEditor({ type: "movement" });
-          }}
-        >
-          <Plus aria-hidden="true" size={30} strokeWidth={2.5} />
-        </button>
-      )}
+
       {editor && (
         <EntryEditor
           editor={editor}

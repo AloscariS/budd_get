@@ -196,11 +196,6 @@ test("account, categories, movements, optional budgets and persistent theme", as
   await page.getByLabel("Tema", { exact: true }).selectOption("light");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Panoramica", exact: true }).click();
-  await page.screenshot({
-    path: "../docs/preview.png",
-    fullPage: true,
-    animations: "disabled",
-  });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Riduci navigazione" }).click();
   await expect(page.getByRole("navigation")).not.toBeVisible();
@@ -215,6 +210,7 @@ test("account, categories, movements, optional budgets and persistent theme", as
   ).toBeVisible();
   await page.screenshot({
     path: "../docs/mobile-preview.png",
+    animations: "disabled",
     fullPage: false,
   });
   const overflow = await page.evaluate(() =>

@@ -18,19 +18,32 @@ test("calendar periods, charts, category order and budget alerts", async ({
     expect(response.ok()).toBeTruthy();
     return (await response.json()).id as number;
   }
-  for (const kind of ["income", "expense"]) {
-    const parent_id = await create("categories", {
-      kind,
-      name: kind === "income" ? "Lavoro" : "Casa",
-    });
-    for (const name of kind === "income"
-      ? ["Stipendio", "Bonus"]
-      : ["Affitto", "Bollette"]) {
+  const groups = [
+    {
+      kind: "income",
+      name: "Lavoro",
+      entries: [
+        { name: "Stipendio", date: "2025-12-01", amount_cents: 185000 },
+        { name: "Bonus", date: "2025-12-31", amount_cents: 42500 },
+      ],
+    },
+    {
+      kind: "expense",
+      name: "Casa",
+      entries: [
+        { name: "Affitto", date: "2025-12-20", amount_cents: 70000 },
+        { name: "Bollette", date: "2025-12-28", amount_cents: 13000 },
+      ],
+    },
+  ];
+  for (const { kind, name, entries } of groups) {
+    const parent_id = await create("categories", { kind, name });
+    for (const { name, date, amount_cents } of entries) {
       const category_id = await create("categories", { kind, name, parent_id });
       await create("transactions", {
-        date: "2025-12-31",
+        date,
         category_id,
-        amount_cents: 10000,
+        amount_cents,
         description: name + " dicembre",
       });
     }
@@ -77,7 +90,7 @@ test("calendar periods, charts, category order and budget alerts", async ({
   await dialog.getByLabel("Periodo").selectOption("custom");
   await dialog.getByLabel("Dal", { exact: true }).fill("2025-12-17");
   await dialog.getByLabel("Al", { exact: true }).fill("2026-01-03");
-  await dialog.getByLabel("Budget (€)").fill("205");
+  await dialog.getByLabel("Budget (€)").fill("835");
   await button("Salva").click();
   await expect(dialog).toHaveCount(0);
   await button("Movimenti").click();
@@ -110,4 +123,36 @@ test("calendar periods, charts, category order and budget alerts", async ({
   await expect(row.getByRole("checkbox")).toBeChecked();
   await row.getByRole("checkbox").click();
   await expect(row.getByRole("checkbox")).not.toBeChecked();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(amount).toBeVisible();
+  expect(
+    await page
+      .locator(".table-wrap")
+      .evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
+  await page.screenshot({
+    path: "test-results/mobile-movements.png",
+    fullPage: true,
+  });
+  await button("Panoramica").click();
+  await expect(page.locator(".pie-total")).toHaveCount(2);
+  await page.screenshot({
+    path: "test-results/mobile-charts.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await button("Mese").click();
+  await expect(
+    page.getByRole("heading", { name: "Andamento per giorno" }),
+  ).toBeVisible();
+  await button("Casa").click();
+  await button("Lavoro").click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.mouse.move(0, 0);
+  await page.screenshot({
+    path: "../docs/preview.png",
+    fullPage: true,
+    animations: "disabled",
+  });
 });

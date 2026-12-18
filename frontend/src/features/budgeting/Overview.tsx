@@ -1,6 +1,13 @@
 import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Wallet,
+  Percent,
+  CalendarDays,
+  CalendarClock,
+  type LucideIcon,
   ChartColumn,
   ChartLine,
   CalendarRange,
@@ -47,21 +54,17 @@ type OverviewData = {
   movements: Movement[];
 };
 
-const palette = [
-  "#398875",
-  "#e2a04b",
-  "#7b78bf",
-  "#4e90b7",
-  "#bd6e86",
-  "#95a857",
-];
-const metrics: { key: keyof Summary; title: string }[] = [
-  { key: "income", title: "Entrate" },
-  { key: "expense", title: "Uscite" },
-  { key: "balance", title: "Risparmio netto" },
-  { key: "savings_rate", title: "Tasso di risparmio" },
-  { key: "daily_expense", title: "Spesa media giornaliera" },
-  { key: "monthly_expense", title: "Spesa media mensile" },
+const metrics: { key: keyof Summary; title: string; icon: LucideIcon }[] = [
+  { key: "income", title: "Entrate", icon: ArrowDownLeft },
+  { key: "expense", title: "Uscite", icon: ArrowUpRight },
+  { key: "balance", title: "Risparmio netto", icon: Wallet },
+  { key: "savings_rate", title: "Tasso di risparmio", icon: Percent },
+  {
+    key: "daily_expense",
+    title: "Spesa media giornaliera",
+    icon: CalendarClock,
+  },
+  { key: "monthly_expense", title: "Spesa media mensile", icon: CalendarDays },
 ];
 const percent = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
 const zero: Summary = {
@@ -92,11 +95,9 @@ function delta(
     key === "savings_rate"
       ? `${percent.format(difference)} punti %`
       : money(difference);
-  const relative =
-    previous === 0 && current !== 0
-      ? "percentuale non disponibile"
-      : `${sign}${percent.format(previous ? (difference / Math.abs(previous)) * 100 : 0)}%`;
-  return `${sign}${absolute} · ${relative}`;
+  if (previous === 0 || key === "savings_rate") return sign + absolute;
+  const relative = percent.format((difference / Math.abs(previous)) * 100);
+  return sign + absolute + " · " + sign + relative + "%";
 }
 
 function OverviewCharts({
@@ -167,29 +168,45 @@ function OverviewCharts({
           <div className="trend">
             <ResponsiveContainer width="100%" height={256}>
               <ComposedChart data={data.series}>
-                <CartesianGrid vertical={false} stroke="var(--border)" />
+                <CartesianGrid
+                  vertical={false}
+                  strokeDasharray="4 5"
+                  stroke="var(--border)"
+                />
                 <XAxis
                   dataKey="date"
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={8}
                   tickFormatter={label}
                   tick={{ fill: "var(--muted)", fontSize: 11 }}
                   minTickGap={20}
                 />
                 <YAxis
                   width={72}
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={8}
                   tickFormatter={(value) => money(Number(value))}
                   tick={{ fill: "var(--muted)", fontSize: 11 }}
                 />
                 <Tooltip
+                  cursor={{ fill: "var(--accent-soft)" }}
                   labelFormatter={(value) => label(String(value))}
                   formatter={(v) => money(Number(v))}
                   contentStyle={tooltip}
                 />
-                <Legend />
+                <Legend
+                  iconType="circle"
+                  iconSize={8}
+                  wrapperStyle={{ fontSize: 12, paddingTop: 12 }}
+                />
                 {bars && (
                   <Bar
                     dataKey="income"
                     name="Entrate"
-                    fill={palette[0]}
+                    fill="var(--accent)"
+                    radius={[4, 4, 0, 0]}
                     maxBarSize={24}
                     isAnimationActive={false}
                   />
@@ -198,7 +215,8 @@ function OverviewCharts({
                   <Bar
                     dataKey="expense"
                     name="Uscite"
-                    fill={palette[1]}
+                    fill="var(--expense-amount)"
+                    radius={[4, 4, 0, 0]}
                     maxBarSize={24}
                     isAnimationActive={false}
                   />
@@ -210,7 +228,7 @@ function OverviewCharts({
                     name="Risparmio netto"
                     stroke="var(--text)"
                     strokeWidth={2}
-                    dot={{ r: 2 }}
+                    dot={data.series.length < 45 ? { r: 2 } : false}
                     isAnimationActive={false}
                   />
                 )}
@@ -285,11 +303,7 @@ export default function Overview({
         {data?.period && data.previous_period && (
           <dl className="comparison-periods">
             <div>
-              <dt>Periodo selezionato</dt>
-              <dd>{periodLabel(data.period)}</dd>
-            </div>
-            <div>
-              <dt>Periodo precedente</dt>
+              <dt className="sr-only">Periodo precedente</dt>
               <dd>{periodLabel(data.previous_period)}</dd>
             </div>
           </dl>
@@ -304,14 +318,18 @@ export default function Overview({
       {data && (
         <>
           <div className="stats overview-stats">
-            {metrics.map(({ key, title }) => {
+            {metrics.map(({ key, title, icon: Icon }) => {
               const value = (data.current || zero)[key];
               return (
                 <article
                   key={key}
+                  data-metric={key}
                   className={`card stat ${key === "balance" ? "featured" : ""}`}
                 >
-                  <div>{title}</div>
+                  <div>
+                    <Icon size={16} aria-hidden="true" />
+                    {title}
+                  </div>
                   <strong>
                     {value === null
                       ? "—"
