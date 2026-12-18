@@ -15,10 +15,13 @@ esplicito. I confronti coprono sempre tutto il periodo del budget, anche usando 
 
 Investimenti, AI, Telegram e importazione Excel sono sviluppi futuri.
 
-Al primo accesso di un nuovo account trovi categorie iniziali con emoji e dieci
-movimenti `[Esempio]` tra gennaio e marzo dell’anno corrente. Seleziona **Tutto**
-in **Panoramica** per vederli. Gli esempi sono modificabili ed eliminabili e
-non ricompaiono ai login successivi. Gli account esistenti non ricevono esempi.
+Al primo accesso, un nuovo account riceve 23 categorie con emoji nei gruppi
+**Necessità**, **Extra** ed **Entrate**. Puoi modificare o eliminare gruppi e
+categorie. L’app conserva le tue scelte agli accessi successivi.
+
+Il primo accesso aggiunge anche dieci movimenti `[Esempio]` tra gennaio e marzo
+dell’anno corrente. Seleziona **Tutto** in **Panoramica** per vederli. Puoi
+modificarli o eliminarli. Gli account già inizializzati mantengono i propri dati.
 In **Movimenti → Seleziona movimenti** puoi selezionare singole righe oppure
 **Seleziona tutti nel periodo**, quindi confermare l’eliminazione multipla.
 Cambiare periodo o sezione azzera la selezione; massimo 1.000 movimenti per operazione.

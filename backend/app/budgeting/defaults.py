@@ -7,6 +7,50 @@ from sqlalchemy import update
 from app.auth.models import User
 from app.budgeting.models import Category, Group, Transaction
 
+STARTER_GROUPS = (
+    (
+        "Necessità",
+        "expense",
+        (
+            ("🏠", "Casa"),
+            ("🍲", "Cibo/Spesa"),
+            ("🚑", "Sanità"),
+            ("🏋️", "Palestra e affini"),
+            ("📱", "Telefono"),
+            ("🚌", "Trasporti"),
+            ("👕", "Vestiti"),
+            ("🧮", "Tasse"),
+        ),
+    ),
+    (
+        "Extra",
+        "expense",
+        (
+            ("🎫", "Abbonamenti"),
+            ("🍔", "Cibo fuori"),
+            ("🎬", "Intrattenimento"),
+            ("🎁", "Regali"),
+            ("✈️", "Viaggi/Vacanze"),
+            ("📚", "Cultura"),
+            ("💅", "Cura personale"),
+            ("☀️", "Altro extra"),
+            ("🍹", "Bere"),
+            ("🪙", "Acquisto Investimenti"),
+        ),
+    ),
+    (
+        "Entrate",
+        "income",
+        (
+            ("💸", "Stipendio"),
+            ("🪙", "Altre entrate"),
+            ("🔄", "Rimborso"),
+            ("🏦", "Interessi"),
+            ("💎", "Vendita Investimenti"),
+        ),
+    ),
+)
+
 
 def initialize_account(db, user_id: int) -> int | None:
     """Seed a new account once, in the login transaction.
@@ -24,39 +68,36 @@ def initialize_account(db, user_id: int) -> int | None:
     if not claimed.rowcount:
         return None
     categories = {}
-    for position, (group_name, kind, names) in enumerate(
-        [
-            ("Necessità", "expense", ["🏠Casa", "🍛Spesa/Cibo", "🩺Sanità", "🚌Trasporti"]),
-            ("Extra", "expense", ["🍽️Cibo Fuori", "🎬Intrattenimento", "✈️Viaggi", "🎁Regali"]),
-            ("Lavoro", "income", ["💼Stipendio", "💰Extra"]),
-        ]
-    ):
+    for position, (group_name, kind, entries) in enumerate(STARTER_GROUPS):
         group = Group(user_id=user_id, name=group_name, kind=kind, position=position)
         db.add(group)
         db.flush()
-        for index, name in enumerate(names):
-            category = Category(user_id=user_id, name=name, group_id=group.id, position=index)
+        for index, (emoji, name) in enumerate(entries):
+            category = Category(
+                user_id=user_id, name=f"{emoji} {name}", group_id=group.id, position=index
+            )
             db.add(category)
-            db.flush()
-            categories[name] = category.id
+            categories[group_name, name] = category
+    db.flush()
+
     year = date.today().year
     examples = [
-        (1, 5, "💼Stipendio", "Stipendio", 220000),
-        (1, 10, "🏠Casa", "Affitto", 70000),
-        (1, 18, "🍛Spesa/Cibo", "Spesa", 16500),
-        (2, 5, "💼Stipendio", "Stipendio", 220000),
-        (2, 10, "🏠Casa", "Affitto", 70000),
-        (2, 14, "🎁Regali", "Regalo Anna", 6500),
-        (2, 22, "🎬Intrattenimento", "Cinema", 2400),
-        (3, 5, "💼Stipendio", "Stipendio", 230000),
-        (3, 12, "✈️Viaggi", "Weekend fuori porta", 32000),
-        (3, 20, "🍽️Cibo Fuori", "Cena con amici", 7800),
+        (1, 5, ("Entrate", "Stipendio"), "Stipendio", 220000),
+        (1, 10, ("Necessità", "Casa"), "Affitto", 70000),
+        (1, 18, ("Necessità", "Cibo/Spesa"), "Spesa", 16500),
+        (2, 5, ("Entrate", "Stipendio"), "Stipendio", 220000),
+        (2, 10, ("Necessità", "Casa"), "Affitto", 70000),
+        (2, 14, ("Extra", "Regali"), "Regalo Anna", 6500),
+        (2, 22, ("Extra", "Intrattenimento"), "Cinema", 2400),
+        (3, 5, ("Entrate", "Stipendio"), "Stipendio", 230000),
+        (3, 12, ("Extra", "Viaggi/Vacanze"), "Weekend fuori porta", 32000),
+        (3, 20, ("Extra", "Cibo fuori"), "Cena con amici", 7800),
     ]
     for month, day, category, description, amount in examples:
         db.add(
             Transaction(
                 user_id=user_id,
-                category_id=categories[category],
+                category_id=categories[category].id,
                 description=f"[Esempio] {description}",
                 amount_cents=amount,
                 date=date(year, month, day),

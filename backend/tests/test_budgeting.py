@@ -71,10 +71,44 @@ def test_new_account_defaults_once(client):
     year = response.json()["example_year"]
     client.headers["x-csrf-token"] = response.json()["csrf"]
     cats = client.get("/api/categories").json()
-    assert len(cats) == 10
     groups = client.get("/api/groups").json()
-    assert {g["name"] for g in groups} == {"Necessità", "Extra", "Lavoro"}
-    assert all(c["group_id"] in {g["id"] for g in groups} for c in cats)
+    assert [(g["name"], g["kind"]) for g in groups] == [
+        ("Necessità", "expense"),
+        ("Extra", "expense"),
+        ("Entrate", "income"),
+    ]
+    assert len(cats) == 23
+    assert {g["name"]: [c["name"] for c in cats if c["group_id"] == g["id"]] for g in groups} == {
+        "Necessità": [
+            "🏠 Casa",
+            "🍲 Cibo/Spesa",
+            "🚑 Sanità",
+            "🏋️ Palestra e affini",
+            "📱 Telefono",
+            "🚌 Trasporti",
+            "👕 Vestiti",
+            "🧮 Tasse",
+        ],
+        "Extra": [
+            "🎫 Abbonamenti",
+            "🍔 Cibo fuori",
+            "🎬 Intrattenimento",
+            "🎁 Regali",
+            "✈️ Viaggi/Vacanze",
+            "📚 Cultura",
+            "💅 Cura personale",
+            "☀️ Altro extra",
+            "🍹 Bere",
+            "🪙 Acquisto Investimenti",
+        ],
+        "Entrate": [
+            "💸 Stipendio",
+            "🪙 Altre entrate",
+            "🔄 Rimborso",
+            "🏦 Interessi",
+            "💎 Vendita Investimenti",
+        ],
+    }
     rows = client.get(f"/api/transactions?start={year}-01-01&end={year}-03-31").json()
     assert len(rows) == 10
     assert {r["date"][5:7] for r in rows} == {"01", "02", "03"}
@@ -85,9 +119,47 @@ def test_new_account_defaults_once(client):
         ]
         == 10
     )
+    necessities, extra, _ = groups
+    assert (
+        client.put(
+            f"/api/groups/{necessities['id']}", json={"name": "Essenziali", "kind": "expense"}
+        ).status_code
+        == 200
+    )
+    assert dissolve(client, extra["id"], "delete", movements="unknown").status_code == 200
+
+    home = next(c for c in cats if c["name"] == "🏠 Casa")
+    assert (
+        client.put(
+            f"/api/categories/{home['id']}",
+            json={"name": "🏠 Affitto", "group_id": necessities["id"]},
+        ).status_code
+        == 200
+    )
+    phone = next(c for c in cats if c["name"] == "📱 Telefono")
+    url = f"/api/categories/{phone['id']}"
+    preview = client.get(url + "/deletion").json()
+    assert (
+        client.request(
+            "DELETE",
+            url,
+            json={"action": "unknown", "confirmed": True, "revision": preview["revision"]},
+        ).status_code
+        == 200
+    )
+
     login(client)
-    assert client.get(f"/api/transactions?start={year}-01-01&end={year}-03-31").json() == []
-    assert len(client.get("/api/categories").json()) == 10
+    assert client.get("/api/transactions").json() == []
+    assert [g["name"] for g in client.get("/api/groups").json()] == ["Essenziali", "Entrate"]
+    assert {c["id"]: c["name"] for c in client.get("/api/categories").json()} == {
+        c["id"]: "🏠 Affitto" if c["id"] == home["id"] else c["name"]
+        for c in cats
+        if c["group_id"] != extra["id"] and c["id"] != phone["id"]
+    }
+
+    login(client, "bob")
+    assert client.get("/api/groups").json() == []
+    assert client.get("/api/categories").json() == []
 
 
 def test_bulk_delete_atomic_and_owned(client):
