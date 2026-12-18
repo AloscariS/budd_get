@@ -30,7 +30,11 @@ def main():
                     initialized=True,
                 )
                 for username in (
-                    "browser-test", "period-test", "export-test", "pagination-test", "overview-test"
+                    "browser-test",
+                    "period-test",
+                    "export-test",
+                    "pagination-test",
+                    "overview-test",
                 )
             )
         try:
