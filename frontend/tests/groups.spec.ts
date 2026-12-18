@@ -66,7 +66,11 @@ test("standalone categories, filtered downloads and confirmed group removal", as
   );
   await button("Movimenti").click();
   async function download(format: string) {
-    await button("Esporta movimenti").click();
+    const exportButton = button("Esporta movimenti");
+    await expect(exportButton).toBeEnabled();
+    await exportButton.hover();
+    await expect(exportButton).toHaveCSS("cursor", "pointer");
+    await exportButton.click();
     const pending = page.waitForEvent("download");
     await button(format).click();
     const file = await pending;
@@ -105,6 +109,55 @@ test("standalone categories, filtered downloads and confirmed group removal", as
   expect(
     await list.evaluate((el) => el.scrollHeight > el.clientHeight),
   ).toBeTruthy();
+  const clickBackdrop = () =>
+    page.locator(".modal-backdrop").click({ position: { x: 4, y: 4 } });
+  const discard = page.getByRole("dialog", { name: "Modifiche non salvate" });
+
+  await button("Nuova categoria").click();
+  const emoji = button("Scegli emoji");
+  await emoji.click();
+  await page.keyboard.press("Escape");
+  await expect(emoji).toHaveAttribute("aria-expanded", "false");
+  await emoji.click();
+  await clickBackdrop();
+  await expect(emoji).toHaveAttribute("aria-expanded", "false");
+  await clickBackdrop();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await button("Nuova categoria").click();
+  await emoji.click();
+  await button("Emoji Casa").click();
+  await clickBackdrop();
+  await expect(discard).toBeVisible();
+  await button("Continua a modificare").click();
+  await expect(emoji).toContainText("🏠");
+  await emoji.click();
+  await button("Rimuovi emoji").click();
+  await clickBackdrop();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await button("Nuovo gruppo").click();
+  await page.getByLabel("Colore personalizzato").check();
+  await clickBackdrop();
+  await expect(discard).toBeVisible();
+  await button("Esci senza salvare").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await button("Modifica gruppo Casa").click();
+  await page.getByLabel("Nome del gruppo").fill("Casa provvisoria");
+  await clickBackdrop();
+  await button("Continua a modificare").click();
+  await expect(page.getByLabel("Nome del gruppo")).toHaveValue(
+    "Casa provvisoria",
+  );
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(discard).not.toBeVisible();
+  await page.getByLabel("Nome del gruppo").fill("Casa");
+  await clickBackdrop();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   await button("Nuova categoria").click();
   await page.getByLabel("Nome", { exact: true }).fill("Sport");
   await page.getByLabel("Tipo", { exact: true }).selectOption("expense");
@@ -117,26 +170,26 @@ test("standalone categories, filtered downloads and confirmed group removal", as
   await dialog
     .getByLabel("Destinazione per “Carburante”")
     .selectOption({ label: "Viaggi" });
-  await dialog.getByRole("checkbox").check();
   await button("Conferma eliminazione").click();
   await expect(button("Modifica categoria Viaggi/Carburante")).toBeVisible();
   await button("Elimina gruppo Viaggi").click();
   await dialog.getByLabel("Categorie del gruppo").selectOption("delete");
   await dialog.getByLabel("Movimenti associati").selectOption("unknown");
-  await dialog.getByRole("checkbox").check();
   await button("Conferma eliminazione").click();
   await expect(dialog).not.toBeVisible();
+  await button("Modifica categoria Sport").click();
+  await page.getByLabel("Tipo", { exact: true }).selectOption("income");
+  await clickBackdrop();
+  await expect(discard).toBeVisible();
+  await button("Esci senza salvare").click();
+  await expect(standalone).toContainText("Uscita");
+
   await button("Elimina gruppo Casa").click();
-  await button("Conferma eliminazione").click();
-  await expect(dialog).toBeVisible();
-  const check = dialog.getByRole("checkbox");
-  await check.check();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await dialog.getByLabel("Categorie del gruppo").selectOption("delete");
-  await expect(check).not.toBeChecked();
   await dialog.getByLabel("Movimenti associati").selectOption("delete");
-  await expect(dialog).toContainText("dei movimenti associati");
+  await expect(dialog).toContainText("verranno eliminati definitivamente");
   await dialog.getByLabel("Categorie del gruppo").selectOption("ungroup");
-  await check.check();
   await button("Conferma eliminazione").click();
   await expect(standalone).toContainText("Luce");
   await button("Movimenti").click();

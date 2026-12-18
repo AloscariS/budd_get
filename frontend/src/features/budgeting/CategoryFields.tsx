@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { Smile } from "lucide-react";
 import type { Category, Group } from "../../lib/api";
 import { useDismissible } from "./useDismissible";
@@ -36,17 +36,28 @@ export default function CategoryFields({
   value,
   group,
   groups,
+  emojiOpen,
+  setEmojiOpen,
+  dialogRef,
 }: {
   value?: Category;
   group?: Group;
   groups: Group[];
+  emojiOpen: boolean;
+  setEmojiOpen: (open: boolean) => void;
+  dialogRef: RefObject<HTMLElement | null>;
 }) {
   const initial = categoryName(value?.name || "");
   const [emoji, setEmoji] = useState(initial.emoji);
-  const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  useDismissible(open, panel, trigger, () => setOpen(false));
+  useDismissible(
+    emojiOpen,
+    panel,
+    trigger,
+    () => setEmojiOpen(false),
+    dialogRef,
+  );
   const [groupId, setGroupId] = useState(value?.group_id ?? group?.id);
   const selected = groups.find((g) => g.id === groupId);
   return (
@@ -57,10 +68,10 @@ export default function CategoryFields({
           className="emoji-trigger"
           ref={trigger}
           aria-label="Scegli emoji"
-          aria-expanded={open}
+          aria-expanded={emojiOpen}
           aria-controls="emoji-picker"
           title="Scegli emoji (facoltativa)"
-          onClick={() => setOpen(!open)}
+          onClick={() => setEmojiOpen(!emojiOpen)}
         >
           {emoji || <Smile size={25} />}
         </button>
@@ -77,7 +88,7 @@ export default function CategoryFields({
           />
         </label>
       </div>
-      {open && (
+      {emojiOpen && (
         <div
           id="emoji-picker"
           ref={panel}
@@ -95,7 +106,7 @@ export default function CategoryFields({
                 title={name}
                 onClick={() => {
                   setEmoji(icon);
-                  setOpen(false);
+                  setEmojiOpen(false);
                 }}
               >
                 {icon}
@@ -119,7 +130,7 @@ export default function CategoryFields({
             type="button"
             onClick={() => {
               setEmoji("");
-              setOpen(false);
+              setEmojiOpen(false);
             }}
           >
             Rimuovi emoji

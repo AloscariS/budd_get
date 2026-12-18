@@ -14,7 +14,6 @@ export default function GroupRemoval({ group, counts, groups }: Props) {
   );
   const [action, setAction] = useState("ungroup");
   const [movements, setMovements] = useState("unknown");
-  const [confirmed, setConfirmed] = useState(false);
   return (
     <>
       {counts.budgets > 0 && (
@@ -33,7 +32,6 @@ export default function GroupRemoval({ group, counts, groups }: Props) {
               onChange={(event) => {
                 setAction(event.target.value);
                 setMovements("unknown");
-                setConfirmed(false);
               }}
             >
               <option value="ungroup">Mantieni senza gruppo</option>
@@ -53,12 +51,7 @@ export default function GroupRemoval({ group, counts, groups }: Props) {
             members.map((c) => (
               <label key={c.id}>
                 Destinazione per “{c.name}”
-                <select
-                  name={"destination-" + c.id}
-                  defaultValue=""
-                  required
-                  onChange={() => setConfirmed(false)}
-                >
+                <select name={"destination-" + c.id} defaultValue="" required>
                   <option value="" disabled>
                     Scegli un gruppo
                   </option>
@@ -87,10 +80,7 @@ export default function GroupRemoval({ group, counts, groups }: Props) {
                   <select
                     name="movements"
                     value={movements}
-                    onChange={(event) => {
-                      setMovements(event.target.value);
-                      setConfirmed(false);
-                    }}
+                    onChange={(event) => setMovements(event.target.value)}
                   >
                     <option value="unknown">Mantieni senza categoria</option>
                     <option value="delete">Elimina definitivamente</option>
@@ -111,21 +101,14 @@ export default function GroupRemoval({ group, counts, groups }: Props) {
       ) : (
         <input type="hidden" name="action" value="ungroup" />
       )}
-      <label className="check-inline">
-        <input
-          type="checkbox"
-          name="confirmed"
-          required
-          checked={confirmed}
-          onChange={(event) => setConfirmed(event.target.checked)}
-        />
-        Confermo l’eliminazione definitiva del gruppo “{group.name}”
-        {action === "delete" &&
-          (movements === "delete"
-            ? ", delle categorie e dei movimenti associati"
-            : " e delle sue categorie")}
-        .
-      </label>
+      {action === "delete" &&
+        movements === "delete" &&
+        counts.transactions > 0 && (
+          <p>
+            I movimenti associati alle categorie di “{group.name}” verranno
+            eliminati definitivamente.
+          </p>
+        )}
     </>
   );
 }

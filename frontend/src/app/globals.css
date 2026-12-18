@@ -205,6 +205,9 @@ div.overview-fields > button:last-of-type {
 .movement-export {
   position: relative;
 }
+.movement-export > button:disabled {
+  cursor: default;
+}
 .export-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -992,6 +995,16 @@ select {
   padding: 30px;
   position: relative;
   box-shadow: 0 24px 80px #0002;
+}
+.discard-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-width: calc(100% - 40px);
+  color: var(--text);
+}
+.discard-dialog::backdrop {
+  background: #071a2866;
 }
 .modal h2,
 .modal form {

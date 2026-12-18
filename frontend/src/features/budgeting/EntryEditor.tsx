@@ -1,4 +1,10 @@
-import { useEffect, useState, useRef, type FormEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useState,
+  useRef,
+  type FormEvent,
+} from "react";
 import { categoryPath, groupStyle, CategoryLabel } from "./catalog";
 import GroupRemoval from "./GroupRemoval";
 import CategoryFields, { GroupFields } from "./CategoryFields";
@@ -27,6 +33,10 @@ export type Editor =
       value: Category;
       counts: DeletionPreview;
     };
+
+function formValues(form: HTMLFormElement) {
+  return JSON.stringify([...new FormData(form)]);
+}
 
 type Props = {
   editor: Editor;
@@ -57,40 +67,73 @@ export default function EntryEditor({
       ? groups.find((g) => g.id === Number(id))
       : cats.find((c) => c.id === Number(id))?.group;
   const dialogRef = useRef<HTMLElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const discardRef = useRef<HTMLDialogElement>(null);
+  const initialValues = useRef<string>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const isCatalogEditor = editor.type === "group" || editor.type === "category";
+
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const element = dialogRef.current;
-    element?.querySelector<HTMLElement>("input, select, button")?.focus();
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) close();
-      if (event.key !== "Tab" || !element) return;
-      const items = [
-        ...element.querySelectorAll<HTMLElement>(
-          "button:not(:disabled), input:not([type=hidden]):not(:disabled), select",
-        ),
-      ];
-      const first = items[0],
-        last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      }
-      if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
+    if (formRef.current) initialValues.current = formValues(formRef.current);
+    const first = element?.querySelector<HTMLElement>("input, select, button");
+    if (element && !element.contains(previous)) first?.focus();
+    const keydown = (event: KeyboardEvent) => handleKeyDown(event);
     document.addEventListener("keydown", keydown);
     return () => {
       document.removeEventListener("keydown", keydown);
       previous?.focus();
     };
-  }, [busy, close]);
+  }, []);
+
+  function requestClose() {
+    if (busy) return;
+    if (
+      isCatalogEditor &&
+      formRef.current &&
+      initialValues.current !== formValues(formRef.current)
+    ) {
+      setEmojiOpen(false);
+      discardRef.current?.showModal();
+      return;
+    }
+    close();
+  }
+
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    const element = dialogRef.current;
+    if (!element || discardRef.current?.open) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (!event.repeat) requestClose();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const items = [
+      ...element.querySelectorAll<HTMLElement>(
+        "button:not(:disabled), input:not([type=hidden]):not(:disabled), select:not(:disabled)",
+      ),
+    ];
+    const first = items[0],
+      last = items.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    }
+    if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  });
+
   return (
     <div
       className="modal-backdrop"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) close();
+        if (e.target !== e.currentTarget || busy) return;
+        if (emojiOpen) setEmojiOpen(false);
+        else requestClose();
       }}
     >
       <section
@@ -104,7 +147,7 @@ export default function EntryEditor({
           disabled={busy}
           className="close icon-button"
           aria-label="Chiudi"
-          onClick={() => close()}
+          onClick={requestClose}
         >
           <X />
         </button>
@@ -137,7 +180,7 @@ export default function EntryEditor({
             </>
           )}
         </h2>
-        <form onSubmit={submit}>
+        <form ref={formRef} onSubmit={submit}>
           {editor.type === "movement" && (
             <>
               <label>
@@ -198,6 +241,9 @@ export default function EntryEditor({
               value={editor.value}
               group={editor.group}
               groups={groups}
+              emojiOpen={emojiOpen}
+              setEmojiOpen={setEmojiOpen}
+              dialogRef={dialogRef}
             />
           )}
           {editor.type === "budget" && (
@@ -343,12 +389,11 @@ export default function EntryEditor({
                   <option value="delete">Elimina i movimenti</option>
                 </select>
               </label>
-              {action === "delete" && (
-                <label className="check-inline">
-                  <input type="checkbox" required />
-                  Confermo di voler eliminare definitivamente i movimenti di “
-                  {categoryPath(editor.value)}”.
-                </label>
+              {action === "delete" && editor.counts.transactions > 0 && (
+                <p>
+                  I movimenti di “{categoryPath(editor.value)}” verranno
+                  eliminati definitivamente.
+                </p>
               )}
               {action === "reassign" && (
                 <label>
@@ -394,7 +439,7 @@ export default function EntryEditor({
               type="button"
               className="secondary"
               disabled={busy}
-              onClick={() => close()}
+              onClick={requestClose}
             >
               Annulla
             </button>
@@ -408,6 +453,31 @@ export default function EntryEditor({
           </div>
         </form>
       </section>
+      {isCatalogEditor && (
+        <dialog
+          ref={discardRef}
+          className="card modal discard-dialog"
+          aria-labelledby="discard-title"
+          aria-describedby="discard-description"
+        >
+          <h2 id="discard-title">Modifiche non salvate</h2>
+          <p id="discard-description">
+            Vuoi uscire senza salvare le modifiche?
+          </p>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => discardRef.current?.close()}
+            >
+              Continua a modificare
+            </button>
+            <button type="button" className="secondary" onClick={close}>
+              Esci senza salvare
+            </button>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

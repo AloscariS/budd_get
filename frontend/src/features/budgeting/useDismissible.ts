@@ -5,11 +5,13 @@ export function useDismissible(
   panel: RefObject<HTMLElement | null>,
   trigger: RefObject<HTMLElement | null>,
   close: () => void,
+  pointerScope?: RefObject<HTMLElement | null>,
 ) {
   useEffect(() => {
     if (!open) return;
     function pointerDown(event: PointerEvent) {
       if (!(event.target instanceof Node)) return;
+      if (pointerScope && !pointerScope.current?.contains(event.target)) return;
       if (
         !panel.current?.contains(event.target) &&
         !trigger.current?.contains(event.target)
@@ -29,5 +31,5 @@ export function useDismissible(
       document.removeEventListener("pointerdown", pointerDown, true);
       document.removeEventListener("keydown", keyDown, true);
     };
-  }, [open, panel, trigger, close]);
+  }, [open, panel, trigger, close, pointerScope]);
 }

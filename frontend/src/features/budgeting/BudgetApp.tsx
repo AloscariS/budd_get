@@ -226,7 +226,7 @@ export default function BudgetApp() {
           action,
           destinations,
           movements: data.get("movements"),
-          confirmed: data.has("confirmed"),
+          confirmed: true,
           revision: editor.counts.revision,
         });
       }
@@ -616,11 +616,7 @@ export default function BudgetApp() {
                   action={
                     <div className="movement-actions">
                       <MovementExport
-                        items={
-                          movements.isFetching || movements.isError
-                            ? []
-                            : (movements.data ?? [])
-                        }
+                        items={movements.isError ? [] : (movements.data ?? [])}
                         categories={byCategory}
                         period={
                           movementFilters.selection.preset === "all"
