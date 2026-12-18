@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "budd_get · Le tue finanze, con chiarezza",
+  title: "budd_get",
   description: "Entrate, uscite e budget personali.",
   icons: { icon: "/logo.svg" },
 };
