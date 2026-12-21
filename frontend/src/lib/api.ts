@@ -87,6 +87,13 @@ export async function api<T>(
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
+  if (response.status >= 500) {
+    throw new Error(
+      path === "/auth/login"
+        ? "Il servizio di accesso non è disponibile. Riprova tra poco."
+        : "Il server non ha completato la richiesta. Riprova tra poco.",
+    );
+  }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new Error(
