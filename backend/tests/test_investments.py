@@ -51,3 +51,22 @@ def test_purchase_register_is_private(client):  # noqa: F811
     assert client.get(PURCHASES).json() == [saved]
     login(client, "bob")
     assert client.get(PURCHASES).json() == []
+    path = f"{PURCHASES}/{saved['id']}"
+    updated = {
+        "date": (date.today() - timedelta(days=1)).isoformat(),
+        "amount_cents": 100,
+        "unit_price_cents": 12800,
+        "fee_cents": 50,
+    }
+    assert client.put(path, json=updated).status_code == 404
+    assert client.delete(path).status_code == 404
+
+    login(client)
+    assert client.get(PURCHASES).json() == [saved]
+    assert client.put(path, json=updated | {"unit_price_cents": 0}).status_code == 422
+    response = client.put(path, json=updated)
+    assert response.status_code == 200
+    assert response.json() == {**updated, "id": saved["id"], "shares": "0.007813"}
+    assert client.get(PURCHASES).json() == [response.json()]
+    assert client.delete(path).status_code == 200
+    assert client.get(PURCHASES).json() == []

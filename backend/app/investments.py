@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
@@ -108,3 +108,31 @@ def save_purchase(purchase: Purchase, db: Db, owner: Owner) -> SavedPurchase:
     db.add(row)
     db.flush()
     return _saved(row)
+
+
+@router.put("/purchases/{purchase_id}")
+def replace_purchase(purchase_id: int, purchase: Purchase, db: Db, owner: Owner) -> SavedPurchase:
+    """Replace the editable fields of a purchase belonging to the account."""
+    _days_held(purchase.date)
+    row = db.scalars(
+        update(InvestmentPurchase)
+        .where(InvestmentPurchase.id == purchase_id, InvestmentPurchase.user_id == owner.id)
+        .values(**purchase.model_dump())
+        .returning(InvestmentPurchase)
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(404, "Acquisto non trovato.")
+    return _saved(row)
+
+
+@router.delete("/purchases/{purchase_id}")
+def delete_purchase(purchase_id: int, db: Db, owner: Owner) -> dict[str, bool]:
+    """Remove a purchase belonging to the account."""
+    removed = db.scalar(
+        delete(InvestmentPurchase)
+        .where(InvestmentPurchase.id == purchase_id, InvestmentPurchase.user_id == owner.id)
+        .returning(InvestmentPurchase.id)
+    )
+    if removed is None:
+        raise HTTPException(404, "Acquisto non trovato.")
+    return {"ok": True}

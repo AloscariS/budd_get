@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import PurchaseRegister from "./PurchaseRegister";
 import { ArrowDownRight, ArrowUpRight, Calculator, Minus } from "lucide-react";
 import { api, cents, money, today, type Account } from "../../lib/api";
 import styles from "./Investments.module.css";
@@ -10,24 +10,6 @@ type Result = {
   inflation_adjustment_cents: number;
   real_gain_cents: number;
 };
-
-type Purchase = {
-  id: number;
-  date: string;
-  amount_cents: number;
-  fee_cents: number;
-  unit_price_cents: number;
-  shares: string;
-};
-
-const dateFormat = new Intl.DateTimeFormat("it-IT", {
-  dateStyle: "long",
-  timeZone: "UTC",
-});
-const shareFormat = new Intl.NumberFormat("it-IT", {
-  minimumFractionDigits: 6,
-  maximumFractionDigits: 6,
-});
 
 function signedMoney(value: number) {
   return (value > 0 ? "+" : "") + money(value);
@@ -204,158 +186,6 @@ function CalculatorForm({ user }: { user: Account }) {
       </form>
       <Outcome result={result} />
     </div>
-  );
-}
-
-function PurchaseRegister({ user }: { user: Account }) {
-  const queryClient = useQueryClient();
-  const key = ["investment-purchases", user.username];
-  const purchases = useQuery({
-    queryKey: key,
-    queryFn: () => api<Purchase[]>("/investments/purchases"),
-  });
-  const [shares, setShares] = useState<number | null>(null);
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
-
-  function preview(event: FormEvent<HTMLFormElement>) {
-    const data = new FormData(event.currentTarget);
-    try {
-      const spent = amount(data, "amount");
-      const price = amount(data, "price");
-      setShares(spent > 0 && price > 0 ? spent / price : null);
-    } catch {
-      setShares(null);
-    }
-    setError("");
-  }
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    setError("");
-    setPending(true);
-    try {
-      await api<Purchase>(
-        "/investments/purchases",
-        "POST",
-        {
-          date: data.get("date"),
-          amount_cents: amount(data, "amount"),
-          fee_cents: amount(data, "fee"),
-          unit_price_cents: amount(data, "price"),
-        },
-        user.csrf,
-      );
-      form.reset();
-      setShares(null);
-      await queryClient.invalidateQueries({ queryKey: key });
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Salvataggio non riuscito.",
-      );
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <section
-      className={"card " + styles.panel}
-      aria-labelledby="investment-purchases-title"
-    >
-      <h2 id="investment-purchases-title">Registro acquisti</h2>
-      <p className={styles.subtitle}>
-        Facoltativo. Salva un acquisto come riferimento.
-      </p>
-      <form onSubmit={save} onChange={preview}>
-        <fieldset disabled={pending}>
-          <div className={styles.purchaseFields}>
-            <label>
-              Data
-              <input
-                name="date"
-                type="date"
-                defaultValue={today()}
-                min="1900-01-01"
-                max={today()}
-                required
-              />
-            </label>
-            <label>
-              Importo investito (€)
-              <input
-                name="amount"
-                inputMode="decimal"
-                placeholder="500,00"
-                required
-              />
-              <small>Escluse le commissioni.</small>
-            </label>
-            <label>
-              Prezzo per azione (€)
-              <input
-                name="price"
-                inputMode="decimal"
-                placeholder="80,13"
-                required
-              />
-            </label>
-            <label>
-              Commissioni di acquisto (€)
-              <input name="fee" inputMode="decimal" placeholder="0,00" />
-            </label>
-          </div>
-          {error && (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          )}
-          <div className={styles.purchaseFooter}>
-            <output className={styles.preview}>
-              Azioni o quote{" "}
-              <strong>
-                {shares === null ? "—" : shareFormat.format(shares)}
-              </strong>
-            </output>
-            <button type="submit" className="secondary">
-              {pending ? "Salvataggio…" : "Salva acquisto"}
-            </button>
-          </div>
-        </fieldset>
-      </form>
-      {purchases.isError && (
-        <p className={styles.error} role="alert">
-          Non è stato possibile caricare gli acquisti.
-        </p>
-      )}
-      {purchases.isPending && (
-        <p className={styles.subtitle} role="status">
-          Caricamento acquisti…
-        </p>
-      )}
-      {!!purchases.data?.length && (
-        <ul className={styles.purchases} aria-label="Acquisti salvati">
-          {purchases.data.map((purchase) => (
-            <li key={purchase.id}>
-              <time dateTime={purchase.date}>
-                {dateFormat.format(new Date(purchase.date))}
-              </time>
-              <div>
-                <strong>{shareFormat.format(Number(purchase.shares))}</strong>{" "}
-                azioni o quote
-              </div>
-              <div>
-                {money(purchase.amount_cents)} a{" "}
-                {money(purchase.unit_price_cents)} per azione
-              </div>
-              <div>{money(purchase.fee_cents)} di commissioni</div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
 

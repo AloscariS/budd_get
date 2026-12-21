@@ -124,6 +124,26 @@
   justify-content: space-between;
   align-items: center;
 }
+.purchaseActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.purchaseDialog {
+  inset: 0;
+  margin: auto;
+  width: min(540px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  color: var(--text);
+  box-sizing: border-box;
+}
+.purchaseDialog::backdrop {
+  background: #071a2877;
+  backdrop-filter: blur(3px);
+}
+.purchaseDialog .purchaseFields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .preview {
   display: flex;
   gap: 10px;
@@ -145,12 +165,51 @@
 }
 .purchases li {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.3fr 1fr;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 6px;
+  align-items: center;
   border-top: 1px solid var(--border);
-  padding: 14px 0;
+  padding: 4px 0;
+}
+.purchaseRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 9px;
+  padding: 10px;
+  font: inherit;
   font-size: 13px;
+  text-align: left;
   color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.purchaseRow:hover:not(:disabled),
+.purchaseRow:focus-visible {
+  background: var(--tint);
+}
+.editIcon {
+  color: var(--accent);
+}
+.deletePurchase {
+  width: 44px;
+  color: #b02a36;
+  background: transparent;
+  border-color: transparent;
+}
+.deletePurchase:hover:not(:disabled) {
+  color: #b02a36;
+  background: #ffedef;
+  border-color: transparent;
+}
+:global([data-theme="dark"]) .deletePurchase {
+  color: #ff9aa7;
+}
+:global([data-theme="dark"]) .deletePurchase:hover:not(:disabled) {
+  background: #522c3b;
 }
 .purchases time,
 .purchases strong {
@@ -169,13 +228,19 @@
   .layout {
     grid-template-columns: 1fr;
   }
-  .purchaseFields,
-  .purchases li {
+  .purchaseFields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .purchaseRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .editIcon {
+    display: none;
   }
 }
 @media (max-width: 430px) {
-  .purchaseFields {
+  .purchaseFields,
+  .purchaseDialog .purchaseFields {
     grid-template-columns: 1fr;
   }
 }
