@@ -1,36 +1,55 @@
-"""One-off sale estimates without portfolio storage."""
+"""Estimate real sale results and save private purchase references."""
 
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.auth.models import User
 from app.auth.service import current_user
+from app.core.database import get_db
+from app.investment_purchase import InvestmentPurchase
 
 router = APIRouter(prefix="/api/investments", dependencies=[Depends(current_user)])
 MAX_CENTS = 10**14
-Unit = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=8)]
-
-
-class Totals(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    value_cents: int = Field(ge=0, le=MAX_CENTS)
-    gain_cents: int = Field(ge=-MAX_CENTS, le=MAX_CENTS)
-
-
-class Prices(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    shares: Unit = Field(gt=0)
-    buy_in: Unit = Field(gt=0)
-    price: Unit
+PositiveMoney = Annotated[int, Field(gt=0, le=MAX_CENTS)]
+Cost = Annotated[int, Field(ge=0, le=MAX_CENTS)]
+Db = Annotated[Session, Depends(get_db, scope="function")]
+Owner = Annotated[User, Depends(current_user)]
 
 
 class Sale(BaseModel):
-    position: Totals | Prices
-    months: int = Field(ge=1, le=1200)
-    inflation: Decimal = Field(gt=-100, le=1000, decimal_places=4)
-    costs_cents: int = Field(ge=0, le=MAX_CENTS, default=0)
+    invested_cents: PositiveMoney
+    purchase_date: date
+    gross_gain_cents: int = Field(ge=-MAX_CENTS, le=MAX_CENTS)
+    sale_fee_cents: Cost
+    tax_percent: Decimal = Field(ge=0, le=100, decimal_places=4)
+    annual_inflation: Decimal = Field(gt=-100, le=1000, decimal_places=4)
+
+
+class Purchase(BaseModel):
+    date: date
+    amount_cents: PositiveMoney
+    fee_cents: Cost
+    unit_price_cents: PositiveMoney
+
+
+class SavedPurchase(Purchase):
+    id: int
+    shares: Decimal
+
+
+def _days_held(purchase_date: date) -> int:
+    days = (date.today() - purchase_date).days
+    if days < 0:
+        raise HTTPException(422, "La data di acquisto deve essere oggi o precedente.")
+    if purchase_date.year < 1900:
+        raise HTTPException(422, "Inserisci una data di acquisto dal 1900 in poi.")
+    return days
 
 
 def _round(value: Decimal) -> int:
@@ -39,26 +58,53 @@ def _round(value: Decimal) -> int:
 
 @router.post("/simulate")
 def simulate(sale: Sale) -> dict[str, int]:
-    """Estimate a full sale against the original cost and its equivalent today."""
-    position = sale.position
-    if isinstance(position, Totals):
-        value = position.value_cents
-        cost = value - position.gain_cents
-    else:
-        value = _round(position.price * position.shares * 100)
-        cost = _round(position.buy_in * position.shares * 100)
-    if cost <= 0:
-        raise HTTPException(422, "Controlla i dati. Il capitale iniziale deve essere positivo.")
-    factor = (1 + sale.inflation / 100) ** (Decimal(sale.months) / 12)
-    adjusted = _round(cost * factor)
-    if max(value, cost, adjusted) > MAX_CENTS:
-        raise HTTPException(422, "Importi troppo elevati. Controlla prezzi, durata e tasso.")
-    proceeds = value - sale.costs_cents
+    """Estimate tax on positive gains after fees and compare against today's cost."""
+    days = _days_held(sale.purchase_date)
+    after_fees = sale.gross_gain_cents - sale.sale_fee_cents
+    tax = _round(max(after_fees, 0) * sale.tax_percent / 100)
+    nominal = after_fees - tax
+    factor = (1 + sale.annual_inflation / 100) ** (Decimal(days) / Decimal("365.2425"))
+    adjustment = _round(sale.invested_cents * (factor - 1))
+    if abs(adjustment) > MAX_CENTS:
+        raise HTTPException(422, "Controlla il tasso di inflazione e la data di acquisto.")
     return {
-        "cost": cost,
-        "value": value,
-        "proceeds": proceeds,
-        "gain": proceeds - cost,
-        "adjusted_cost": adjusted,
-        "real_gain": proceeds - adjusted,
+        "net_gain_cents": nominal,
+        "tax_cents": tax,
+        "inflation_adjustment_cents": adjustment,
+        "real_gain_cents": nominal - adjustment,
     }
+
+
+def _saved(row: InvestmentPurchase) -> SavedPurchase:
+    shares = (Decimal(row.amount_cents) / row.unit_price_cents).quantize(
+        Decimal("0.000001"), rounding=ROUND_HALF_UP
+    )
+    return SavedPurchase(
+        id=row.id,
+        date=row.date,
+        amount_cents=row.amount_cents,
+        fee_cents=row.fee_cents,
+        unit_price_cents=row.unit_price_cents,
+        shares=shares,
+    )
+
+
+@router.get("/purchases")
+def list_purchases(db: Db, owner: Owner) -> list[SavedPurchase]:
+    """List purchase references belonging to the signed-in account."""
+    purchases = db.scalars(
+        select(InvestmentPurchase)
+        .where(InvestmentPurchase.user_id == owner.id)
+        .order_by(InvestmentPurchase.date.desc(), InvestmentPurchase.id.desc())
+    )
+    return [_saved(purchase) for purchase in purchases]
+
+
+@router.post("/purchases", status_code=201)
+def save_purchase(purchase: Purchase, db: Db, owner: Owner) -> SavedPurchase:
+    """Save a purchase reference and derive the number of shares."""
+    _days_held(purchase.date)
+    row = InvestmentPurchase(user_id=owner.id, **purchase.model_dump())
+    db.add(row)
+    db.flush()
+    return _saved(row)
