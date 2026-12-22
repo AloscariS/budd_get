@@ -1512,7 +1512,7 @@ select {
   }
   nav {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     margin-top: 10px;
     gap: 4px;
   }
@@ -1893,6 +1893,9 @@ tbody tr.is-selected:hover {
     padding: 6px 0;
     font-size: clamp(9px, 2.67vw, 12px);
     gap: 2px;
+  }
+  .sidebar nav#main-navigation {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .sidebar nav button svg {
     width: 18px;

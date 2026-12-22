@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Investments from "../investments/Investments";
 import Categories from "./Categories";
 import {
   fetchCatalog,
@@ -33,6 +34,7 @@ import {
   Settings,
   Shapes,
   Target,
+  TrendingUp,
 } from "lucide-react";
 import {
   api,
@@ -52,6 +54,7 @@ const sections = [
   { name: "Movimenti", icon: List },
   { name: "Budget", icon: Target },
   { name: "Categorie", icon: Shapes },
+  { name: "Investimenti", icon: TrendingUp },
   { name: "Impostazioni", icon: Settings },
 ];
 const overviewComparisonKey = "budd_get.overviewComparison";
@@ -505,7 +508,7 @@ export default function BudgetApp() {
       <aside className="sidebar">
         <div className="sidebar-header">
           <Brand />
-          {section !== "Impostazioni" && (
+          {section !== "Impostazioni" && section !== "Investimenti" && (
             <MovementActions
               single={() => {
                 setError("");
@@ -572,7 +575,7 @@ export default function BudgetApp() {
       </aside>
       <main className="main">
         <div
-          className={`content${section === "Impostazioni" ? "" : " has-movement-fab"}`}
+          className={`content${section === "Impostazioni" || section === "Investimenti" ? "" : " has-movement-fab"}`}
         >
           <div className="page-heading" key={section}>
             <h1>{section}</h1>
@@ -915,6 +918,7 @@ export default function BudgetApp() {
               error={setError}
             />
           )}
+          {section === "Investimenti" && <Investments user={user} />}
           {section === "Impostazioni" && (
             <section className="card settings">
               <SectionTitle title="Aspetto" />
